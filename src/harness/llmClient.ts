@@ -31,19 +31,32 @@ export async function callFrontierGateway(params: {
   jsonMode?: boolean;
   temperature?: number;
   signal?: AbortSignal;
+  onStatus?: (label: string) => void;
 }): Promise<{
   model: string;
   message: { role: "assistant"; content: string | null; tool_calls?: ChatCompletionMessage["tool_calls"] };
 } | null> {
-  const baseUrl = (process.env.COMPATIBLE_BASE_URL || "https://tokenharbor.ai/v1").replace(
-    /\/+$/,
-    ""
-  );
-  const apiKey = process.env.COMPATIBLE_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const useGemini = Boolean(geminiKey);
+  const baseUrl = useGemini
+    ? "https://generativelanguage.googleapis.com/v1beta/openai"
+    : (process.env.COMPATIBLE_BASE_URL || "https://tokenharbor.ai/v1").replace(
+        /\/+$/,
+        ""
+      );
+  const apiKey = useGemini ? geminiKey : process.env.COMPATIBLE_API_KEY;
   if (!apiKey) return null;
 
-  for (const model of MODELS) {
+  const modelChain = useGemini
+    ? [process.env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.0-flash"]
+    : MODELS;
+
+  for (let idx = 0; idx < modelChain.length; idx++) {
+    const model = modelChain[idx];
     if (params.signal?.aborted) return null;
+    if (idx > 0) {
+      params.onStatus?.("Primary model was busy — switching to backup model...");
+    }
     try {
       const controller = new AbortController();
       const onExternalAbort = () => controller.abort();

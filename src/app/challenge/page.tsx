@@ -2,9 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { Trophy, Share2, Check, RotateCcw, ArrowLeft } from "lucide-react";
-import { EcoliLogo } from "@/components/EcoliLogo";
+import { Trophy, Share2, Check, RotateCcw } from "lucide-react";
+import { DesktopTopNav } from "@/components/DesktopTopNav";
+import { BottomNav } from "@/components/BottomNav";
 import { MathText } from "@/components/MathText";
+import { useEcoli } from "@/context/EcoliContext";
+import { useFeedback } from "@/components/ui/ToastProvider";
 
 interface Attempt {
   angle: number;
@@ -14,6 +17,8 @@ interface Attempt {
 }
 
 export default function DailyChallengePage() {
+  const { awardBonusXp } = useEcoli();
+  const { toast } = useFeedback();
   const [dateKey, setDateKey] = useState("");
   const [targetRange, setTargetRange] = useState(55.5);
   const [gravity, setGravity] = useState(9.8);
@@ -75,7 +80,12 @@ export default function DailyChallengePage() {
   const fire = () => {
     if (solved || outOfTries) return;
     const err = Math.abs(currentRange - targetRange);
-    persistAttempts([...attempts, { angle, speed, range: currentRange, err }]);
+    const next = [...attempts, { angle, speed, range: currentRange, err }];
+    persistAttempts(next);
+    if (err <= tolerance) {
+      awardBonusXp(25);
+      toast.success("Direct hit! +25 XP earned.");
+    }
   };
 
   const shareScore = () => {
@@ -89,20 +99,10 @@ export default function DailyChallengePage() {
   };
 
   return (
-    <div className="min-h-screen bg-dot-grid text-slate-50 flex flex-col">
-      <header className="px-5 h-16 border-b border-white/[0.07] bg-[#050816]/85 backdrop-blur-xl flex items-center justify-between max-w-4xl w-full mx-auto">
-        <Link href="/">
-          <EcoliLogo size={28} />
-        </Link>
-        <Link
-          href="/sky"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to Sky
-        </Link>
-      </header>
+    <div className="min-h-screen bg-[#09090b] text-stone-100 flex flex-col">
+      <DesktopTopNav />
 
-      <main className="flex-1 max-w-2xl w-full mx-auto px-5 py-10 space-y-6">
+      <main id="main-content" className="flex-1 max-w-2xl w-full mx-auto px-5 py-10 pb-24 md:pb-12 space-y-6">
         <div className="space-y-2 text-center">
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/15 border border-amber-400/30 text-amber-300 text-xs font-bold">
             <Trophy className="w-3.5 h-3.5" /> Daily Visual Challenge {dateKey ? `· ${dateKey}` : ""}
@@ -118,7 +118,18 @@ export default function DailyChallengePage() {
           </div>
         </div>
 
-        <div className="rounded-3xl bg-[#0e111d] border border-white/12 p-5 space-y-4">
+        <div className="rounded-3xl bg-[#121216] border border-white/12 p-5 space-y-4">
+          {solved && (
+            <div className="rounded-2xl bg-emerald-500/15 border border-emerald-400/35 px-4 py-3 text-xs text-emerald-100 font-semibold flex items-center justify-between animate-fade-up">
+              <span>Direct hit! You nailed today&apos;s target within ±{tolerance} m.</span>
+              <span className="text-emerald-300 font-mono">+25 XP</span>
+            </div>
+          )}
+          {outOfTries && (
+            <div className="rounded-2xl bg-amber-500/15 border border-amber-400/35 px-4 py-3 text-xs text-amber-100 font-semibold animate-fade-up">
+              Out of launches — tap Retry to dial in the angle and speed again!
+            </div>
+          )}
           {loading ? (
             <div className="h-44 rounded-2xl bg-white/[0.04] animate-pulse" />
           ) : (
@@ -167,6 +178,7 @@ export default function DailyChallengePage() {
               </div>
               <input
                 type="range"
+                aria-label="Launch angle in degrees"
                 min={15}
                 max={80}
                 value={angle}
@@ -183,6 +195,7 @@ export default function DailyChallengePage() {
               </div>
               <input
                 type="range"
+                aria-label="Launch speed in meters per second"
                 min={10}
                 max={32}
                 step={0.5}
@@ -251,6 +264,7 @@ export default function DailyChallengePage() {
           )}
         </div>
       </main>
+      <BottomNav mobileOnly />
     </div>
   );
 }

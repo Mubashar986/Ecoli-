@@ -22,7 +22,7 @@ export default function YouPage() {
     const authParam = params.get("auth");
     if (authParam === "google_not_configured") {
       setAuthBanner(
-        "Google Sign-In needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local. Email Sign-In works immediately."
+        "Google Sign-In is temporarily unavailable on this server. You can sign in with Email right away."
       );
     } else if (authParam === "google_unverified") {
       setAuthBanner("Your Google account email must be verified to sign in.");

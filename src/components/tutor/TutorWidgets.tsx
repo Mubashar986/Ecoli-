@@ -166,23 +166,21 @@ function CalibrationWidget({
 }) {
   const [picked, setPicked] = useState<number | null>(null);
   const levels = [
-    { n: 0, label: "0 · Never heard of it" },
-    { n: 1, label: "1 · Heard name, can't explain" },
-    { n: 2, label: "2 · Surface level, can't apply" },
-    { n: 3, label: "3 · Used it, want deep mastery" },
+    { n: 0, title: "Brand new to me", desc: "Start from everyday intuition" },
+    { n: 1, title: "I've heard of it", desc: "Give me the clear big picture" },
+    { n: 2, title: "I know the basics", desc: "Help me apply it & spot traps" },
+    { n: 3, title: "Challenge me deeply", desc: "Go straight to edge cases & math" },
   ];
 
   return (
-    <div className="rounded-2xl bg-[#151828] border border-cyan-400/30 p-4 space-y-3">
+    <div className="rounded-2xl bg-[#13141a] border border-amber-400/25 p-4 space-y-3 animate-fade-up">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[10px] font-bold uppercase tracking-widest text-cyan-300">
-          Quick Check-In
+        <span className="text-[10px] font-bold uppercase tracking-widest text-amber-300">
+          Where should we start?
         </span>
-        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/10 text-slate-300">
-          {widget.tierLabel}
-        </span>
+        <span className="text-[11px] text-stone-400">Pick one to tailor this lesson</span>
       </div>
-      <p className="text-xs font-bold text-white">{widget.question}</p>
+      <p className="text-sm font-semibold text-white leading-snug">{widget.question}</p>
       <div className="grid sm:grid-cols-2 gap-2">
         {levels.map((lv) => (
           <button
@@ -191,15 +189,16 @@ function CalibrationWidget({
             disabled={picked !== null}
             onClick={() => {
               setPicked(lv.n);
-              onSelect(`My prior knowledge is Level ${lv.n} (${lv.label}) for ${widget.concept}.`, lv.n);
+              onSelect(`My prior knowledge is Level ${lv.n} (${lv.title}) for ${widget.concept}.`, lv.n);
             }}
-            className={`text-left px-3 py-2 rounded-xl border text-xs font-medium transition ${
+            className={`text-left px-3.5 py-2.5 rounded-xl border transition cursor-pointer ${
               picked === lv.n
-                ? "bg-cyan-400/20 border-cyan-400 text-cyan-100"
-                : "bg-white/[0.04] border-white/10 text-slate-200 hover:border-cyan-400/50 disabled:opacity-50"
+                ? "bg-amber-400/20 border-amber-400 text-amber-100"
+                : "bg-white/[0.04] border-white/10 text-stone-200 hover:border-amber-400/45 hover:bg-white/[0.07] disabled:opacity-45"
             }`}
           >
-            {lv.label}
+            <p className="text-xs font-semibold">{lv.title}</p>
+            <p className="text-[11px] text-stone-400 mt-0.5">{lv.desc}</p>
           </button>
         ))}
       </div>
@@ -224,29 +223,30 @@ function PredictionWidget({
   };
 
   return (
-    <div className="rounded-2xl bg-[#1b1610] border border-amber-400/35 p-4 space-y-3">
+    <div className="rounded-2xl bg-[#191510] border border-amber-400/35 p-4 space-y-3 animate-fade-up">
       <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest text-amber-400">
-        <Lock className="w-3.5 h-3.5" /> {widget.phaseLabel}
+        <Lock className="w-3.5 h-3.5" /> Take a Quick Guess
       </div>
-      <p className="text-xs font-bold text-white leading-relaxed">{widget.conflictPrompt}</p>
-      <p className="text-[11px] text-slate-400">{widget.hint}</p>
-      <div className="flex gap-2">
+      <p className="text-sm font-semibold text-white leading-relaxed">{widget.conflictPrompt}</p>
+      {widget.hint && <p className="text-xs text-stone-400">{widget.hint}</p>}
+      <div className="flex gap-2 rounded-xl bg-black/45 border border-white/15 focus-within:border-amber-400/60 focus-within:ring-2 focus-within:ring-amber-400/20 p-1 transition">
         <input
           type="text"
           value={guess}
           disabled={locked}
           onChange={(e) => setGuess(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
-          placeholder="Commit your 1-sentence prediction..."
-          className="flex-1 px-3 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400"
+          placeholder="Type your best guess in one sentence..."
+          aria-label="Your prediction"
+          className="flex-1 px-2.5 py-1.5 bg-transparent text-xs text-white placeholder:text-stone-500 focus-ring-none"
         />
         <button
           type="button"
           disabled={locked || !guess.trim()}
           onClick={submit}
-          className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-extrabold text-xs shrink-0 transition"
+          className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 text-stone-950 font-bold text-xs shrink-0 transition cursor-pointer"
         >
-          {locked ? "Locked ✓" : "Commit"}
+          {locked ? "Locked ✓" : "Lock in"}
         </button>
       </div>
     </div>

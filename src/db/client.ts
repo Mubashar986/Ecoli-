@@ -8,7 +8,10 @@ let schemaPromise: Promise<Client> | null = null;
 export function getDb(): Client {
   if (cachedClient) return cachedClient;
 
-  const url = process.env.DATABASE_URL || "file:data/ecoli.db";
+  const url =
+    process.env.DATABASE_URL ||
+    process.env.TURSO_DATABASE_URL ||
+    "file:data/ecoli.db";
   if (url.startsWith("file:")) {
     const filePath = url.replace(/^file:/, "");
     const dir = path.dirname(path.resolve(filePath));
@@ -19,7 +22,8 @@ export function getDb(): Client {
 
   cachedClient = createClient({
     url,
-    authToken: process.env.DATABASE_AUTH_TOKEN,
+    authToken:
+      process.env.DATABASE_AUTH_TOKEN || process.env.TURSO_AUTH_TOKEN,
   });
   return cachedClient;
 }
@@ -28,9 +32,15 @@ export async function ensureDbSchema(): Promise<Client> {
   if (schemaPromise) return schemaPromise;
   schemaPromise = (async () => {
     const db = getDb();
+    const url =
+      process.env.DATABASE_URL ||
+      process.env.TURSO_DATABASE_URL ||
+      "file:data/ecoli.db";
 
-    await db.execute("PRAGMA busy_timeout = 5000;");
-    await db.execute("PRAGMA journal_mode = WAL;");
+    if (url.startsWith("file:")) {
+      await db.execute("PRAGMA busy_timeout = 5000;");
+      await db.execute("PRAGMA journal_mode = WAL;");
+    }
 
   await db.batch(
     [

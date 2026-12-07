@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { Sparkles, ArrowRight, RefreshCw, Trophy, Link2, CheckCircle2, X } from "lucide-react";
+import { Sparkles, ArrowRight, RefreshCw, Trophy, Link2, CheckCircle2, X, Mic, Volume2 } from "lucide-react";
 import { VoyageSubjectId, VoyageUnit, VoyageWorld } from "@/types/ecoli";
 import { useEcoli } from "@/context/EcoliContext";
 import { useAuth } from "@/context/AuthContext";
@@ -57,6 +57,100 @@ export default function SkyPage() {
   const [drillPick, setDrillPick] = useState<number | null>(null);
   const [drillScore, setDrillScore] = useState(0);
   const [drillDone, setDrillDone] = useState(false);
+  const [voiceSrsActive, setVoiceSrsActive] = useState(false);
+  const [voiceSrsStatus, setVoiceSrsStatus] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!drillOpen) {
+      setVoiceSrsActive(false);
+      setVoiceSrsStatus(null);
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDrillOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [drillOpen]);
+
+  const speakAndListenSrsCard = (card: SrsCard) => {
+    if (typeof window === "undefined") return;
+    setVoiceSrsActive(true);
+    setVoiceSrsStatus("Reading question aloud…");
+    const letters = ["A", "B", "C", "D"];
+    const promptText = `${card.question}. ${card.options
+      .map((o, i) => `Option ${letters[i] || i + 1}: ${o}`)
+      .join(". ")}. Say A, B, C, or D.`;
+
+    const startVoicePick = () => {
+      type RecCtor = new () => {
+        lang: string;
+        continuous: boolean;
+        interimResults: boolean;
+        onresult: (e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void;
+        onerror: () => void;
+        onend: () => void;
+        start: () => void;
+      };
+      const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
+      const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+      if (!Rec) {
+        setVoiceSrsStatus("Tap an option below (mic requires Chrome/Edge).");
+        return;
+      }
+      const rec = new Rec();
+      rec.lang = "en-US";
+      rec.continuous = false;
+      rec.interimResults = false;
+      setVoiceSrsStatus('Listening… say "Option A", "B", "C", or "D"');
+      rec.onresult = (e) => {
+        const said = (e.results[0]?.[0]?.transcript || "").toLowerCase().trim();
+        let picked = -1;
+        if (/\b(a|1|one|first)\b/.test(said)) picked = 0;
+        else if (/\b(b|2|two|second)\b/.test(said)) picked = 1;
+        else if (/\b(c|3|three|third)\b/.test(said)) picked = 2;
+        else if (/\b(d|4|four|fourth)\b/.test(said)) picked = 3;
+        else {
+          picked = card.options.findIndex((o) =>
+            said.includes(o.toLowerCase().slice(0, 12))
+          );
+        }
+        if (picked >= 0 && picked < card.options.length) {
+          setVoiceSrsStatus(`Heard "${said}" → picked Option ${letters[picked]}`);
+          void handleAnswer(picked);
+          if ("speechSynthesis" in window) {
+            window.speechSynthesis.cancel();
+            const feedback =
+              picked === card.correctIndex
+                ? `Correct! ${card.explanation}`
+                : `Not quite. ${card.explanation}`;
+            window.speechSynthesis.speak(new SpeechSynthesisUtterance(feedback));
+          }
+        } else {
+          setVoiceSrsStatus(`Heard "${said}" — tap an option or try saying A, B, C, or D.`);
+        }
+      };
+      rec.onerror = () => setVoiceSrsStatus("Couldn't hear clearly — tap an option or try again.");
+      try {
+        rec.start();
+      } catch {
+        setVoiceSrsStatus("Tap an option below.");
+      }
+    };
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(promptText);
+      u.onend = () => startVoicePick();
+      u.onerror = () => startVoicePick();
+      window.speechSynthesis.speak(u);
+    } else {
+      startVoicePick();
+    }
+  };
 
   const loadData = async () => {
     try {
@@ -329,18 +423,40 @@ export default function SkyPage() {
         {drillOpen && srsCards[drillIdx] && (
           <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-5">
             <div className="w-full max-w-md rounded-3xl bg-[#141521] border border-white/15 p-6 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-amber-400">
                   Memory Recall · {drillIdx + 1}/{srsCards.length}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setDrillOpen(false)}
-                  className="text-slate-400 hover:text-white"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {!drillDone && drillPick === null && (
+                    <button
+                      type="button"
+                      onClick={() => speakAndListenSrsCard(srsCards[drillIdx])}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition cursor-pointer ${
+                        voiceSrsActive
+                          ? "bg-amber-400/20 text-amber-200 border-amber-400/40"
+                          : "bg-white/[0.06] text-stone-200 border-white/10 hover:border-amber-400/40"
+                      }`}
+                    >
+                      {voiceSrsActive ? <Volume2 className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
+                      Voice Review
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setDrillOpen(false)}
+                    aria-label="Close review modal"
+                    className="text-slate-400 hover:text-white p-1"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
+              {voiceSrsStatus && !drillDone && (
+                <p className="text-[11px] text-amber-200 bg-amber-400/10 border border-amber-400/25 rounded-xl px-3 py-1.5">
+                  {voiceSrsStatus}
+                </p>
+              )}
 
               {drillDone ? (
                 <div className="text-center space-y-4 py-2">

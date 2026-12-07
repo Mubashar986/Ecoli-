@@ -64,12 +64,15 @@ export function LiveArtifactFrame({
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
-    padding: 16px;
+    padding: 12px;
     background: #0b0b0f;
     color: #f5f5f4;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
-    overflow: hidden;
+    font-family: Inter, "Noto Sans Arabic", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+    max-width: 100%;
   }
+  #ecoli-root { max-width: 100%; overflow-x: auto; }
+  * { max-width: 100%; }
   input[type="range"] { accent-color: #f59e0b; cursor: pointer; width: 100%; }
   button {
     background: #f59e0b;
@@ -104,7 +107,7 @@ export function LiveArtifactFrame({
 </html>`;
 
   return (
-    <div className="rounded-2xl bg-[#0b0b0f] border border-white/[0.09] overflow-hidden">
+    <div className="ecoli-dark-surface rounded-2xl bg-[#0b0b0f] border border-white/[0.09] overflow-hidden max-w-full">
       <div className="px-4 py-2.5 border-b border-white/[0.07] flex items-center justify-between gap-2 bg-[#111116]">
         <span className="inline-flex items-center gap-2 text-xs font-semibold text-stone-100 truncate">
           <IconTutor className="w-3.5 h-3.5 text-amber-400 shrink-0" />

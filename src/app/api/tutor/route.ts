@@ -1,31 +1,57 @@
 import { NextResponse } from "next/server";
 import { runEcoliHarness } from "@/harness/runtime";
 import { getRecentMessages } from "@/harness/memory";
-import { getEffectiveUserId, checkRateLimit } from "@/lib/auth";
+import { getCurrentUser, checkRateLimit } from "@/lib/auth";
 
 export async function GET(req: Request) {
-  const userId = await getEffectiveUserId();
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Please sign in to access Ecoli AI Tutor.", code: "AUTH_REQUIRED" },
+      { status: 401 }
+    );
+  }
   const { searchParams } = new URL(req.url);
   const sessionId = searchParams.get("sessionId") || "default-session";
-  const messages = await getRecentMessages(sessionId, 40, userId);
+  const messages = await getRecentMessages(sessionId, 40, user.id);
   return NextResponse.json({ sessionId, messages });
 }
 
 export async function POST(req: Request) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "Please sign in to chat with Ecoli AI Tutor.", code: "AUTH_REQUIRED" },
+        { status: 401 }
+      );
+    }
+
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-    if (!checkRateLimit(`tutor:${ip}`, 30, 60_000)) {
+    if (!checkRateLimit(`tutor:${user.id}:${ip}`, 30, 60_000)) {
       return NextResponse.json(
         { error: "Too many Tutor requests. Please wait a moment." },
         { status: 429 }
       );
     }
-    const userId = await getEffectiveUserId();
+
     const body = await req.json();
     const message = String(body.message || "").trim();
     const imageDataUrl = body.imageDataUrl ? String(body.imageDataUrl) : undefined;
     const sessionId = String(body.sessionId || "default-session");
     const wantStream = Boolean(body.stream);
+    const voiceMode =
+      body.voiceMode === "free" ||
+      body.voiceMode === "feynman" ||
+      body.voiceMode === "viva" ||
+      body.voiceMode === "bilingual" ||
+      body.voiceMode === "walkthrough"
+        ? body.voiceMode
+        : undefined;
+    const languageCode = typeof body.languageCode === "string" ? body.languageCode.slice(0, 12) : undefined;
+    const studentGrade = typeof body.studentGrade === "string" ? body.studentGrade.slice(0, 32) : undefined;
+    const interruptedAfter =
+      typeof body.interruptedAfter === "string" ? body.interruptedAfter.slice(0, 400) : undefined;
 
     if (!message && !imageDataUrl) {
       return NextResponse.json({ error: "Message or image required" }, { status: 400 });
@@ -37,7 +63,11 @@ export async function POST(req: Request) {
         message,
         imageDataUrl,
         activeScreen: body.activeScreen,
-        userId,
+        userId: user.id,
+        voiceMode,
+        languageCode,
+        studentGrade,
+        interruptedAfter,
         signal: req.signal,
       });
       return NextResponse.json(result);
@@ -65,10 +95,18 @@ export async function POST(req: Request) {
             message,
             imageDataUrl,
             activeScreen: body.activeScreen,
-            userId,
+            userId: user.id,
+            voiceMode,
+            languageCode,
+            interruptedAfter,
             signal: req.signal,
             onStatus: (label) => send("status", { label }),
           });
+
+          if (result.isError) {
+            send("error", { message: result.text, retryable: true });
+            return;
+          }
 
           const words = result.text.split(/(\s+)/);
           let chunk = "";
@@ -78,7 +116,7 @@ export async function POST(req: Request) {
             if (i % 4 === 3 || i === words.length - 1) {
               send("delta", { text: chunk });
               chunk = "";
-              await new Promise((r) => setTimeout(r, 12));
+              await new Promise((r) => setTimeout(r, 10));
             }
           }
 

@@ -27,6 +27,11 @@ import {
   Wrench,
   Trophy,
   MoreHorizontal,
+  Mic,
+  MicOff,
+  Pin,
+  Volume2,
+  Trash2,
 } from "lucide-react";
 import { useEcoliAppState } from "@/context/EcoliAppStateContext";
 import { useEcoli } from "@/context/EcoliContext";
@@ -195,6 +200,7 @@ export function ThreeLiveArtifact({
   const [tourIndex, setTourIndex] = useState<number | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [showPins, setShowPins] = useState(true);
 
   // Live AI 3D Mutation + Undo/Redo History Stack (preserves mutated title/sliders/pills/hotspots!)
   const [scriptHistory, setScriptHistory] = useState<
@@ -212,6 +218,39 @@ export function ThreeLiveArtifact({
   const [mutateInput, setMutateInput] = useState("");
   const [mutating, setMutating] = useState(false);
   const [mutateFeedback, setMutateFeedback] = useState<string | null>(null);
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
+  const [voiceNotes, setVoiceNotes] = useState<
+    Array<{ id: string; part: string; text: string; createdAt: string }>
+  >([]);
+  const [recordingNote, setRecordingNote] = useState(false);
+
+  const notesStorageKey = `ecoli_3d_voice_notes_v1_${title.toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
+
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(notesStorageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) setVoiceNotes(parsed);
+      } else {
+        setVoiceNotes([]);
+      }
+    } catch {
+      setVoiceNotes([]);
+    }
+  }, [notesStorageKey]);
+
+  const persistVoiceNotes = (
+    next: Array<{ id: string; part: string; text: string; createdAt: string }>
+  ) => {
+    setVoiceNotes(next);
+    try {
+      window.localStorage.setItem(notesStorageKey, JSON.stringify(next));
+    } catch {
+      // ignore
+    }
+  };
 
   // Broken-World Fix-It Challenge Mode
   const [fixMode, setFixMode] = useState(false);
@@ -364,7 +403,183 @@ const ANIMATE = true;
     THREE.Color.prototype.clone = function() { return new THREE.Color(this.r, this.g, this.b); };
   }
 })();
+
+const Ecoli3D = {
+  setupMood(sc, mood) {
+    const m = mood || 'studio';
+    if (m === 'cosmic') {
+      sc.fog = new THREE.FogExp2(0x04050c, 0.045);
+      sc.add(new THREE.AmbientLight(0x6366f1, 0.35));
+      const key = new THREE.DirectionalLight(0xfffbeb, 1.55); key.position.set(4, 5, 4); sc.add(key);
+      const rim = new THREE.DirectionalLight(0x38bdf8, 0.85); rim.position.set(-4, 2, -4); sc.add(rim);
+    } else if (m === 'bio') {
+      sc.fog = new THREE.FogExp2(0x06100e, 0.055);
+      sc.add(new THREE.HemisphereLight(0xa7f3d0, 0x1e1b4b, 0.72));
+      const key = new THREE.DirectionalLight(0xfef3c7, 1.3); key.position.set(3, 6, 4); sc.add(key);
+      const rim = new THREE.DirectionalLight(0x10b981, 0.9); rim.position.set(-4, -1, -3); sc.add(rim);
+    } else if (m === 'circuit') {
+      sc.fog = new THREE.FogExp2(0x07080f, 0.05);
+      sc.add(new THREE.AmbientLight(0x94a3b8, 0.45));
+      const key = new THREE.DirectionalLight(0xf8fafc, 1.4); key.position.set(3.5, 5, 4); sc.add(key);
+      const rim1 = new THREE.DirectionalLight(0xf59e0b, 0.95); rim1.position.set(-4, 2.5, -2); sc.add(rim1);
+      const rim2 = new THREE.DirectionalLight(0x38bdf8, 0.75); rim2.position.set(3, -2, -4); sc.add(rim2);
+    } else if (m === 'clean') {
+      sc.add(new THREE.HemisphereLight(0xf8fafc, 0x334155, 0.85));
+      const key = new THREE.DirectionalLight(0xffffff, 1.35); key.position.set(4, 6, 5); sc.add(key);
+      const fill = new THREE.DirectionalLight(0xbae6fd, 0.65); fill.position.set(-4, 3, -3); sc.add(fill);
+    } else {
+      sc.fog = new THREE.FogExp2(0x09090d, 0.04);
+      sc.add(new THREE.HemisphereLight(0xe2e8f0, 0x1e293b, 0.65));
+      const key = new THREE.DirectionalLight(0xfff7ed, 1.45); key.position.set(3.5, 5, 4); sc.add(key);
+      const rim = new THREE.DirectionalLight(0x38bdf8, 0.85); rim.position.set(-4, 2, -3); sc.add(rim);
+    }
+  },
+  stage(sc, style) {
+    if (style === 'none') return;
+    if (style === 'starfield') {
+      const pts = [];
+      for (let i = 0; i < 420; i++) {
+        const u = Math.random(), v = Math.random();
+        const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
+        const r = 14 + Math.random() * 12;
+        pts.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.09, transparent: true, opacity: 0.78 }));
+      stars.name = '__ecoli_stage_stars';
+      sc.add(stars);
+    } else if (style === 'grid') {
+      const grid = new THREE.GridHelper(6, 18, 0x38bdf8, 0x1e293b);
+      grid.position.y = -1.35;
+      grid.name = '__ecoli_stage_grid';
+      sc.add(grid);
+    } else {
+      const disc = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.75, 1.85, 0.06, 48),
+        new THREE.MeshStandardMaterial({ color: 0x14141c, roughness: 0.35, metalness: 0.45, transparent: true, opacity: 0.78 })
+      );
+      disc.position.y = -1.38;
+      disc.name = '__ecoli_stage_pedestal';
+      sc.add(disc);
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(1.8, 0.015, 12, 64),
+        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.4 })
+      );
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = -1.35;
+      sc.add(ring);
+    }
+  },
+  material(preset, colorHex) {
+    const c = colorHex !== undefined ? colorHex : 0x94a3b8;
+    if (preset === 'glass') return new THREE.MeshStandardMaterial({ color: c, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.36 });
+    if (preset === 'copper') return new THREE.MeshStandardMaterial({ color: colorHex ?? 0xd97706, roughness: 0.24, metalness: 0.85 });
+    if (preset === 'steel') return new THREE.MeshStandardMaterial({ color: colorHex ?? 0x94a3b8, roughness: 0.28, metalness: 0.8 });
+    if (preset === 'bioTissue') return new THREE.MeshStandardMaterial({ color: c, roughness: 0.5, metalness: 0.05, emissive: c, emissiveIntensity: 0.12 });
+    if (preset === 'bioMembrane') return new THREE.MeshStandardMaterial({ color: c, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.28, side: THREE.DoubleSide });
+    if (preset === 'plasma') return new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: 0.85, roughness: 0.15, metalness: 0.1 });
+    if (preset === 'ceramic') return new THREE.MeshStandardMaterial({ color: c, roughness: 0.3, metalness: 0.1 });
+    return new THREE.MeshStandardMaterial({ color: c, roughness: 0.78, metalness: 0.03 });
+  },
+  glowHalo(radius, colorHex, opacity) {
+    return new THREE.Mesh(
+      new THREE.SphereGeometry(radius || 0.5, 24, 24),
+      new THREE.MeshBasicMaterial({
+        color: colorHex ?? 0xfbbf24,
+        transparent: true,
+        opacity: opacity ?? 0.24,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+  },
+  flowAlongCurve(parent, curve, opts) {
+    const count = (opts && opts.count) || 20;
+    const size = (opts && opts.size) || 0.04;
+    const speed = (opts && opts.speed) || 0.35;
+    const color = (opts && opts.color) ?? 0x38bdf8;
+    const grp = new THREE.Group();
+    const geo = new THREE.SphereGeometry(size, 10, 10);
+    const mat = new THREE.MeshBasicMaterial({ color });
+    const beads = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      grp.add(m);
+      beads.push(m);
+    }
+    parent.add(grp);
+    return {
+      group: grp,
+      update(t, speedMult) {
+        const mult = speedMult !== undefined ? speedMult : 1;
+        for (let i = 0; i < beads.length; i++) {
+          const u = ((i / beads.length) + t * speed * mult) % 1;
+          const pt = curve.getPointAt(u < 0 ? u + 1 : u);
+          beads[i].position.set(pt.x, pt.y, pt.z);
+        }
+      },
+    };
+  },
+  thermalCloud(parent, opts) {
+    const count = (opts && opts.count) || 40;
+    const radius = (opts && opts.radius) || 0.9;
+    const size = (opts && opts.size) || 0.035;
+    const color = (opts && opts.color) ?? 0xf59e0b;
+    const grp = new THREE.Group();
+    const geo = new THREE.SphereGeometry(size, 10, 10);
+    const mat = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.45, roughness: 0.25 });
+    const items = [];
+    for (let i = 0; i < count; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      const bx = (Math.random() - 0.5) * radius * 1.6;
+      const by = (Math.random() - 0.5) * radius * 1.6;
+      const bz = (Math.random() - 0.5) * radius * 1.6;
+      m.position.set(bx, by, bz);
+      grp.add(m);
+      items.push({ m, bx, by, bz, ph: Math.random() * Math.PI * 2, fx: 2 + Math.random() * 4, fy: 2 + Math.random() * 4 });
+    }
+    parent.add(grp);
+    return {
+      group: grp,
+      update(t, tempMult) {
+        const tm = tempMult !== undefined ? tempMult : 1;
+        const amp = 0.08 * Math.min(2.5, Math.max(0.15, tm));
+        for (const it of items) {
+          it.m.position.set(
+            it.bx + Math.sin(t * it.fx * tm + it.ph) * amp,
+            it.by + Math.cos(t * it.fy * tm + it.ph) * amp,
+            it.bz + Math.sin(t * (it.fx * 0.8) * tm - it.ph) * amp
+          );
+        }
+      },
+    };
+  },
+  vectorArrow(dir, origin, length, colorHex) {
+    const d = new THREE.Vector3(dir.x, dir.y, dir.z).normalize();
+    const len = Math.max(0.15, length || 0.8);
+    const col = colorHex ?? 0xef4444;
+    const g = new THREE.Group();
+    const shaftLen = len * 0.76;
+    const mat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.35, roughness: 0.3 });
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, shaftLen, 10), mat);
+    shaft.position.y = shaftLen / 2;
+    const head = new THREE.Mesh(new THREE.ConeGeometry(0.068, len * 0.24, 12), mat);
+    head.position.y = shaftLen + len * 0.12;
+    g.add(shaft, head);
+    g.position.set(origin.x, origin.y, origin.z);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+    return g;
+  },
+};
+
 ${activeScript}
+// Gentle non-rigid safety net: only add default studio lights if the script created zero lights
+(function() {
+  let hasLight = false;
+  scene.traverse((o) => { if (o && o.isLight) hasLight = true; });
+  if (!hasLight) Ecoli3D.setupMood(scene, 'studio');
+})();
 if (${exploded ? "true" : "false"} || ${xrayFlag}) {
   scene.traverse((obj) => {
     if (obj && obj.isMesh) {
@@ -567,9 +782,8 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
     }
   };
 
-  const handleMutateScene = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const instruction = mutateInput.trim();
+  const runMutationInstruction = async (rawInstruction: string) => {
+    const instruction = rawInstruction.trim();
     if (!instruction || mutating) return;
     setMutating(true);
     setMutateFeedback(null);
@@ -612,13 +826,216 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
     }
   };
 
+  const handleMutateScene = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runMutationInstruction(mutateInput);
+  };
+
+  const execute3dVoiceCommand = (spoken: string) => {
+    const cmd = spoken.toLowerCase().trim();
+    if (!cmd) return;
+
+    // 1. Direct viewport commands (English / Hinglish / Urdu)
+    if (/\b(x-?ray|transparent|see through)\b/.test(cmd)) {
+      setXray((v) => !v);
+      setVoiceStatus(`Voice: Toggled X-Ray ("${spoken}")`);
+      return;
+    }
+    if (/\b(explode|expand|apart|separate|khol)\b/.test(cmd)) {
+      setExploded((v) => !v);
+      setVoiceStatus(`Voice: Toggled Explode ("${spoken}")`);
+      return;
+    }
+    if (/\b(pause|freeze|stop|ruko)\b/.test(cmd)) {
+      setAnimating(false);
+      setVoiceStatus(`Voice: Paused ("${spoken}")`);
+      return;
+    }
+    if (/\b(play|resume|spin|chalu)\b/.test(cmd)) {
+      setAnimating(true);
+      setVoiceStatus(`Voice: Playing ("${spoken}")`);
+      return;
+    }
+    if (/\b(slice|cut|cross section)\b/.test(cmd)) {
+      setSliceOpen((v) => !v);
+      setVoiceStatus(`Voice: Toggled Slice ("${spoken}")`);
+      return;
+    }
+    if (/\b(reset|normal)\b/.test(cmd)) {
+      setXray(false);
+      setExploded(false);
+      setSliceOpen(false);
+      setAnimating(true);
+      setVoiceStatus(`Voice: Reset view ("${spoken}")`);
+      return;
+    }
+
+    // 2. Slider control ("increase temperature", "double speed", "decrease ...")
+    if (sliders && sliders.length > 0 && /\b(increase|higher|more|double|badhao|up|decrease|lower|less|half|kam|down)\b/.test(cmd)) {
+      const target =
+        sliders.find(
+          (s) =>
+            cmd.includes(s.name.toLowerCase()) ||
+            cmd.includes(s.label.toLowerCase().split(" ")[0])
+        ) || sliders[0];
+      const curr = paramValues[target.name] ?? target.value;
+      const isUp = /\b(increase|higher|more|double|badhao|up)\b/.test(cmd);
+      const delta = (target.max - target.min) * 0.25;
+      const next = Math.max(
+        target.min,
+        Math.min(target.max, Number((curr + (isUp ? delta : -delta)).toFixed(2)))
+      );
+      setParamValues((prev) => ({ ...prev, [target.name]: next }));
+      setVoiceStatus(`Voice: Set ${target.label} → ${next}${target.unit || ""}`);
+      return;
+    }
+
+    // 3. Hotspot focus
+    if (hotspots && hotspots.length > 0) {
+      const matchIdx = hotspots.findIndex(
+        (h) =>
+          cmd.includes(h.label.toLowerCase().split(" ")[0]) ||
+          cmd.includes(h.meshName.toLowerCase())
+      );
+      if (matchIdx >= 0) {
+        setSelectedMesh(hotspots[matchIdx].meshName);
+        setTourIndex(matchIdx);
+        setVoiceStatus(`Voice: Inspecting ${hotspots[matchIdx].label}`);
+        return;
+      }
+    }
+
+    // 4. Voice-triggered "What-If" 3D physics/scene mutation
+    setVoiceStatus(`Voice What-If: "${spoken}" — mutating 3D world…`);
+    void runMutationInstruction(spoken);
+  };
+
+  const toggle3dVoiceControl = () => {
+    if (typeof window === "undefined") return;
+    type RecCtor = new () => {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      onresult: (e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void;
+      onerror: () => void;
+      onend: () => void;
+      start: () => void;
+      stop: () => void;
+    };
+    const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!Rec) {
+      setVoiceStatus("Voice commands need Chrome or Edge.");
+      return;
+    }
+    const rec = new Rec();
+    rec.lang = "en-IN";
+    rec.continuous = false;
+    rec.interimResults = false;
+    setVoiceListening(true);
+    setVoiceStatus('Listening… say "X-ray", "Explode", "Increase speed", or "What if gravity is zero?"');
+    rec.onresult = (e) => {
+      const transcript = e.results[0]?.[0]?.transcript || "";
+      setVoiceListening(false);
+      execute3dVoiceCommand(transcript);
+    };
+    rec.onerror = () => {
+      setVoiceListening(false);
+      setVoiceStatus("Couldn't catch that — try speaking closer to the mic.");
+    };
+    rec.onend = () => setVoiceListening(false);
+    try {
+      rec.start();
+    } catch {
+      setVoiceListening(false);
+    }
+  };
+
+  const recordPinnedVoiceNote = () => {
+    if (typeof window === "undefined") return;
+    type RecCtor = new () => {
+      lang: string;
+      continuous: boolean;
+      interimResults: boolean;
+      onresult: (e: { results: ArrayLike<{ 0: { transcript: string } }> }) => void;
+      onerror: () => void;
+      onend: () => void;
+      start: () => void;
+    };
+    const w = window as unknown as { SpeechRecognition?: RecCtor; webkitSpeechRecognition?: RecCtor };
+    const Rec = w.SpeechRecognition || w.webkitSpeechRecognition;
+    const partLabel =
+      hotspots?.find((h) => h.meshName === selectedMesh)?.label ||
+      selectedMesh ||
+      title;
+    if (!Rec) {
+      const manual = window.prompt(`Add a study note pinned to "${partLabel}":`);
+      if (manual?.trim()) {
+        persistVoiceNotes([
+          {
+            id: `vn-${Date.now()}`,
+            part: partLabel,
+            text: manual.trim(),
+            createdAt: new Date().toISOString(),
+          },
+          ...voiceNotes,
+        ]);
+      }
+      return;
+    }
+    const rec = new Rec();
+    rec.lang = "en-IN";
+    rec.continuous = false;
+    rec.interimResults = false;
+    setRecordingNote(true);
+    setVoiceStatus(`Recording pinned voice note for "${partLabel}"…`);
+    rec.onresult = (e) => {
+      const transcript = e.results[0]?.[0]?.transcript?.trim() || "";
+      setRecordingNote(false);
+      if (transcript) {
+        persistVoiceNotes([
+          {
+            id: `vn-${Date.now()}`,
+            part: partLabel,
+            text: transcript,
+            createdAt: new Date().toISOString(),
+          },
+          ...voiceNotes,
+        ]);
+        setVoiceStatus(`Pinned voice note to "${partLabel}"!`);
+      }
+    };
+    rec.onerror = () => {
+      setRecordingNote(false);
+      setVoiceStatus("Mic unavailable for voice note.");
+    };
+    rec.onend = () => setRecordingNote(false);
+    try {
+      rec.start();
+    } catch {
+      setRecordingNote(false);
+    }
+  };
+
+  const flyToHotspot = (index: number) => {
+    if (!hotspots || !hotspots[index]) return;
+    const hs = hotspots[index];
+    setSelectedMesh(hs.meshName);
+    setTourIndex(index);
+    const el = elRef.current;
+    if (el) {
+      const azim = ((index * 68) % 360) - 35;
+      const polar = index % 2 === 0 ? 68 : 82;
+      el.setAttribute("camera-orbit", `${azim}deg ${polar}deg 105%`);
+    }
+  };
+
   const startOrNextTour = () => {
     if (!hotspots || hotspots.length === 0) return;
     setVrNotice(null);
     const nextIdx = tourIndex === null ? 0 : (tourIndex + 1) % hotspots.length;
-    setTourIndex(nextIdx);
+    flyToHotspot(nextIdx);
     const hs = hotspots[nextIdx];
-    setSelectedMesh(hs.meshName);
     if (playPills && playPills[nextIdx]) {
       const pill = playPills[nextIdx];
       setActivePillIdx(nextIdx);
@@ -650,7 +1067,7 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
     tourIndex !== null && hotspots?.[tourIndex] ? hotspots[tourIndex] : null;
 
   return (
-    <div className="rounded-2xl bg-[#0b0b0f] border border-white/[0.09] overflow-hidden relative">
+    <div className="ecoli-dark-surface rounded-2xl bg-[#0b0b0f] border border-white/[0.09] overflow-hidden relative w-full max-w-full">
       {/* Compact, Non-Cluttered Toolbar (Primary 5 Controls + More Popover) */}
       <div className="px-3.5 py-2.5 border-b border-white/[0.07] space-y-2 bg-[#111116]">
         <div className="flex items-center justify-between gap-2 min-w-0">
@@ -687,39 +1104,19 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
             {animating ? "Live" : "Paused"}
           </button>
 
+          {/* Voice-Controlled 3D Lab + What-If Trigger */}
           <button
             type="button"
-            onClick={() => setMutateOpen((v) => !v)}
-            title="Live AI 3D scene mutation"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
-              mutateOpen
-                ? "bg-amber-400/20 text-amber-200 border border-amber-400/35"
-                : "text-stone-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.08]"
+            onClick={toggle3dVoiceControl}
+            title='Speak 3D commands ("X-ray", "Explode", "Increase speed", "What if gravity is zero?")'
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium border transition cursor-pointer ${
+              voiceListening
+                ? "bg-rose-500/20 text-rose-200 border-rose-400/45 animate-pulse"
+                : "text-amber-200 bg-amber-400/10 hover:bg-amber-400/20 border-amber-400/25"
             }`}
           >
-            <Wand2 className="w-3 h-3" /> Edit AI
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setExploded((v) => !v)}
-            title="Explode parts radially"
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
-              exploded
-                ? "bg-amber-400/20 text-amber-200 border border-amber-400/35"
-                : "text-stone-300 hover:text-white bg-white/[0.03] hover:bg-white/[0.08]"
-            }`}
-          >
-            <Layers className="w-3 h-3" /> Explode
-          </button>
-
-          <button
-            type="button"
-            onClick={handleARClick}
-            title="View on your desk in AR"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-amber-400/15 text-amber-200 hover:bg-amber-400/25 border border-amber-400/25 transition"
-          >
-            <Smartphone className="w-3 h-3" /> AR
+            {voiceListening ? <MicOff className="w-3 h-3" /> : <Mic className="w-3 h-3" />}
+            {voiceListening ? "Listening…" : "Voice 3D"}
           </button>
 
           {showStudioHandoff && (
@@ -791,6 +1188,54 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
           <div className="pt-1.5 border-t border-white/[0.06] flex flex-wrap items-center gap-1.5">
             <button
               type="button"
+              onClick={() => setMutateOpen((v) => !v)}
+              title="Live AI 3D scene mutation"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
+                mutateOpen
+                  ? "bg-amber-400/20 text-amber-200 border border-amber-400/35"
+                  : "text-stone-300 hover:text-white bg-white/[0.04]"
+              }`}
+            >
+              <Wand2 className="w-3 h-3" /> Edit AI
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setExploded((v) => !v)}
+              title="Explode parts radially"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
+                exploded
+                  ? "bg-amber-400/20 text-amber-200 border border-amber-400/35"
+                  : "text-stone-300 hover:text-white bg-white/[0.04]"
+              }`}
+            >
+              <Layers className="w-3 h-3" /> Explode
+            </button>
+
+            <button
+              type="button"
+              onClick={handleARClick}
+              title="View on your desk in AR"
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium text-amber-200 bg-amber-400/10 hover:bg-amber-400/20 transition"
+            >
+              <Smartphone className="w-3 h-3" /> AR
+            </button>
+
+            <button
+              type="button"
+              onClick={recordPinnedVoiceNote}
+              title="Record a voice note pinned to this 3D part"
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition cursor-pointer ${
+                recordingNote
+                  ? "bg-emerald-500/20 text-emerald-200 border border-emerald-400/45 animate-pulse"
+                  : "text-stone-300 hover:text-white bg-white/[0.04]"
+              }`}
+            >
+              <Pin className="w-3 h-3" />
+              {recordingNote ? "Recording…" : `Pin Note${voiceNotes.length ? ` (${voiceNotes.length})` : ""}`}
+            </button>
+            <button
+              type="button"
               onClick={() => setXray((v) => !v)}
               className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
                 xray
@@ -812,6 +1257,20 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
             >
               <Scissors className="w-3 h-3" /> Slice
             </button>
+
+            {hotspots && hotspots.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowPins((v) => !v)}
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-medium transition ${
+                  showPins
+                    ? "bg-amber-400/20 text-amber-200 border border-amber-400/35"
+                    : "text-stone-300 hover:text-white bg-white/[0.04]"
+                }`}
+              >
+                <Pin className="w-3 h-3" /> {showPins ? "Hide Pins" : "Show Pins"}
+              </button>
+            )}
 
             {hotspots && hotspots.length > 0 && (
               <button
@@ -947,6 +1406,42 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+        )}
+
+        {/* Floating Glassmorphic 3D Callout Pins (Director Camera Fly-To on Click) */}
+        {showPins && hotspots && hotspots.length > 0 && !activeHotspot && (
+          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+            {hotspots.slice(0, 4).map((hs, i) => {
+              const positions = [
+                { top: "18%", left: "10%" },
+                { top: "20%", right: "10%" },
+                { bottom: "22%", left: "12%" },
+                { bottom: "20%", right: "12%" },
+              ];
+              const pos = positions[i] || positions[0];
+              const isSelected = selectedMesh === hs.meshName;
+              return (
+                <button
+                  key={hs.meshName}
+                  type="button"
+                  onClick={() => flyToHotspot(i)}
+                  style={pos}
+                  className={`pointer-events-auto absolute inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md border shadow-lg transition hover:scale-105 cursor-pointer ${
+                    isSelected
+                      ? "bg-amber-400/90 text-stone-950 border-amber-200 font-semibold"
+                      : "bg-[#111118]/80 text-stone-100 border-white/20 hover:border-amber-400/60"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isSelected ? "bg-stone-950" : "bg-amber-400 animate-pulse"
+                    }`}
+                  />
+                  <span className="max-w-[120px] truncate">{hs.label}</span>
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -1134,6 +1629,57 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
               {pill.label}
             </button>
           ))}
+        </div>
+      )}
+
+      {/* Voice 3D Command Feedback & Pinned Voice Annotations */}
+      {(voiceStatus || voiceNotes.length > 0) && (
+        <div className="px-3.5 py-2 border-t border-white/[0.06] bg-[#0c0c11] space-y-2">
+          {voiceStatus && (
+            <p className="text-[11px] text-amber-200/90 flex items-center gap-1.5">
+              <Mic className="w-3 h-3 text-amber-400 shrink-0" />
+              <span>{voiceStatus}</span>
+            </p>
+          )}
+          {voiceNotes.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="text-[10px] uppercase tracking-wider font-mono text-stone-500">
+                Pinned Voice Study Notes
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {voiceNotes.map((n) => (
+                  <div
+                    key={n.id}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/[0.04] border border-white/[0.09] text-[11px] text-stone-200"
+                  >
+                    <span className="text-amber-300 font-semibold">{n.part}:</span>
+                    <span className="max-w-[220px] truncate">{n.text}</span>
+                    <button
+                      type="button"
+                      aria-label="Play pinned note"
+                      onClick={() => {
+                        if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                          window.speechSynthesis.cancel();
+                          window.speechSynthesis.speak(new SpeechSynthesisUtterance(n.text));
+                        }
+                      }}
+                      className="text-stone-400 hover:text-amber-300 cursor-pointer"
+                    >
+                      <Volume2 className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Delete pinned note"
+                      onClick={() => persistVoiceNotes(voiceNotes.filter((x) => x.id !== n.id))}
+                      className="text-stone-500 hover:text-rose-400 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

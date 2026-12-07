@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { callFrontierGateway } from "@/harness/llmClient";
 import { readProgressiveSkill } from "@/harness/skillLoader";
-import { checkRateLimit } from "@/lib/auth";
+import { checkRateLimit, getCurrentUser } from "@/lib/auth";
 
 function validateScript(script: string): { ok: boolean; reason?: string } {
   const s = String(script || "").trim();
@@ -101,8 +101,15 @@ function parseJsonSafe(raw: string): Record<string, unknown> | null {
 }
 
 export async function POST(req: Request) {
+  const user = await getCurrentUser();
+  if (!user) {
+    return NextResponse.json(
+      { error: "Please sign in to edit 3D worlds with AI.", code: "AUTH_REQUIRED" },
+      { status: 401 }
+    );
+  }
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (!checkRateLimit(`mutate:${ip}`, 15, 60_000)) {
+  if (!checkRateLimit(`mutate:${user.id}:${ip}`, 15, 60_000)) {
     return NextResponse.json(
       { error: "Too many 3D edit requests. Please wait a moment." },
       { status: 429 }

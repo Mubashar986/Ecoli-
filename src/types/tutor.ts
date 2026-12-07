@@ -147,6 +147,7 @@ export interface TutorMessage {
   followUps?: string[];
   frontendCommands?: FrontendCommand[];
   error?: boolean;
+  retryPrompt?: string;
   createdAt?: string;
 }
 

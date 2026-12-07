@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight, Search } from "lucide-react";
+import { ArrowRight, Search, X } from "lucide-react";
 import { SUBJECTS, SUBJECT_LIST } from "@/data/subjects";
 import { SubjectId, EquationCard } from "@/types/ecoli";
-import { EcoliLogo } from "@/components/EcoliLogo";
+import { DesktopTopNav } from "@/components/DesktopTopNav";
+import { BottomNav } from "@/components/BottomNav";
 import { MathText } from "@/components/MathText";
 
 export default function EquationsDirectoryPage() {
@@ -37,53 +38,44 @@ export default function EquationsDirectoryPage() {
   }, [equations, query, subject]);
 
   return (
-    <div className="min-h-screen bg-[#050816] text-slate-50">
-      <header className="sticky top-0 z-30 backdrop-blur-xl bg-[#050816]/85 border-b border-white/[0.07]">
-        <div className="max-w-5xl mx-auto px-5 h-16 flex items-center justify-between">
-          <Link href="/">
-            <EcoliLogo size={28} />
-          </Link>
-          <div className="flex items-center gap-3">
-            <Link
-              href="/voyage"
-              className="text-xs font-semibold text-slate-300 hover:text-white transition"
-            >
-              Voyage
-            </Link>
-            <Link
-              href="/feed"
-              className="px-4 py-2 rounded-xl border border-white/15 hover:bg-white/5 text-xs font-semibold text-white transition"
-            >
-              Open the feed
-            </Link>
-          </div>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#09090b] text-stone-100 flex flex-col">
+      <DesktopTopNav />
 
-      <main className="max-w-5xl mx-auto px-5 py-12 space-y-8">
-        <div className="space-y-3">
-          <p className="text-xs text-slate-400">
-            <Link href="/" className="hover:text-white">Home</Link> › All equations
+      <main id="main-content" className="flex-1 max-w-5xl w-full mx-auto px-5 py-10 pb-24 md:pb-12 space-y-8">
+        <div className="space-y-2.5">
+          <p className="text-xs text-stone-400">
+            <Link href="/" className="hover:text-white">Home</Link> › Formulas
           </p>
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-            All equations explained
+          <h1 className="font-serif text-3xl sm:text-4xl text-white tracking-tight">
+            Formula Reference Guide
           </h1>
-          <p className="text-sm sm:text-base text-slate-400 max-w-2xl">
-            Every equation has its own deep-dive page with the formula, symbol &amp; SI unit table,
-            plain-English intuition, worked example, historical origin, and domain limits.
+          <p className="text-sm sm:text-base text-stone-400 max-w-2xl">
+            Every formula has its own clear guide with symbol &amp; SI unit meanings, plain-English
+            intuition, a worked example, and when it stops working.
           </p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <div className="relative flex-1 flex items-center rounded-2xl bg-[#121216] border border-white/12 focus-within:border-amber-400/60 focus-within:ring-2 focus-within:ring-amber-400/20 px-3.5 transition">
+            <Search className="w-4 h-4 text-stone-400 shrink-0" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search equations, topics, or notation..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#0d111f] border border-white/12 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-cyan-400/60"
+              aria-label="Search formulas, topics, or symbols"
+              placeholder="Search formulas, topics, or notation..."
+              className="flex-1 pl-2.5 pr-2 py-2.5 bg-transparent text-sm text-white placeholder:text-stone-500 focus-ring-none"
             />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="Clear search"
+                className="p-1 text-stone-400 hover:text-white transition"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
@@ -121,7 +113,7 @@ export default function EquationsDirectoryPage() {
             ))}
           </div>
         ) : filtered.length === 0 ? (
-          <div className="rounded-3xl bg-[#0d101d] border border-white/10 p-10 text-center space-y-3">
+          <div className="rounded-3xl bg-[#121216] border border-white/10 p-10 text-center space-y-3">
             <p className="text-base font-bold text-white">No equations matched &ldquo;{query}&rdquo;</p>
             <p className="text-xs text-slate-400">
               Try searching by symbol, topic, or clear your filters to browse all {equations.length}{" "}
@@ -146,7 +138,7 @@ export default function EquationsDirectoryPage() {
                 <Link
                   key={eq.id}
                   href={`/equation/${eq.slug}`}
-                  className="group rounded-3xl bg-[#0d101d] border border-white/10 hover:border-white/25 p-5 flex flex-col justify-between gap-4 transition"
+                  className="group rounded-3xl bg-[#121216] border border-white/10 hover:border-amber-400/40 p-5 flex flex-col justify-between gap-4 transition"
                 >
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
@@ -174,6 +166,7 @@ export default function EquationsDirectoryPage() {
           </div>
         )}
       </main>
+      <BottomNav mobileOnly />
     </div>
   );
 }

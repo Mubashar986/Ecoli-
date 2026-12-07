@@ -37,6 +37,8 @@ function FeedContent() {
   const { updateScreen } = useEcoliAppState();
 
   const [equations, setEquations] = useState<EquationCard[]>([]);
+  const [loadingCards, setLoadingCards] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState<FilterKey>(
     initialSubject && (initialSubject in SUBJECTS || initialSubject === "saved")
       ? initialSubject
@@ -48,12 +50,22 @@ function FeedContent() {
   const [paused, setPaused] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadFeed = useCallback(() => {
+    setLoadingCards(true);
+    setLoadError(false);
     fetch("/api/ecoli")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Failed");
+        return r.json();
+      })
       .then((d) => setEquations(d.equations || []))
-      .catch(() => {});
+      .catch(() => setLoadError(true))
+      .finally(() => setLoadingCards(false));
   }, []);
+
+  useEffect(() => {
+    loadFeed();
+  }, [loadFeed]);
 
   const filteredCards = useMemo<EquationCard[]>(() => {
     if (filter === "for_you") return equations;
@@ -643,19 +655,40 @@ function FeedContent() {
                   </button>
                 </div>
               </>
+            ) : loadingCards ? (
+              <div className="flex-1 flex flex-col justify-center px-6 space-y-5">
+                <div className="w-28 h-4 rounded-full bg-white/[0.08] animate-pulse" />
+                <div className="w-3/4 h-8 rounded-xl bg-white/[0.08] animate-pulse" />
+                <div className="w-full h-36 rounded-2xl bg-white/[0.05] animate-pulse" />
+                <div className="w-2/3 h-4 rounded-lg bg-white/[0.05] animate-pulse" />
+              </div>
+            ) : loadError ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center px-8 space-y-4">
+                <h2 className="text-lg font-bold text-white">Couldn&apos;t load cards</h2>
+                <p className="text-sm text-stone-400">
+                  Check your connection and try again.
+                </p>
+                <button
+                  type="button"
+                  onClick={loadFeed}
+                  className="px-5 py-2.5 rounded-full bg-amber-400 hover:bg-amber-300 text-stone-950 font-bold text-xs transition"
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
               <div className="flex-1 flex flex-col items-center justify-center text-center px-8 space-y-4">
                 <Bookmark className="w-10 h-10 text-amber-400/70" />
                 <h2 className="text-lg font-bold text-white">Nothing saved yet</h2>
                 <p className="text-sm text-slate-400">
-                  Tap Save or press S on any equation card to build your personal revision deck.
+                  Tap Save or press S on any formula card to build your personal revision deck.
                 </p>
                 <button
                   type="button"
                   onClick={() => setFilter("for_you")}
                   className="px-5 py-2.5 rounded-full bg-white text-slate-950 font-bold text-xs"
                 >
-                  Back to the feed
+                  Back to Discover
                 </button>
               </div>
             )}
