@@ -1,0 +1,66 @@
+import { SubjectId, SubjectMeta } from "@/types/ecoli";
+
+export const SUBJECTS: Record<SubjectId, SubjectMeta> = {
+  physics: {
+    id: "physics",
+    name: "Physics",
+    color: "#38bdf8",
+    bgTint: "rgba(56, 189, 248, 0.14)",
+    borderTint: "rgba(56, 189, 248, 0.38)",
+    glowRgba: "rgba(56, 189, 248, 0.22)",
+    totalCountLabel: "",
+    tagline: "From motion and waves to curved spacetime.",
+  },
+  maths: {
+    id: "maths",
+    name: "Maths",
+    color: "#fbbf24",
+    bgTint: "rgba(251, 191, 36, 0.14)",
+    borderTint: "rgba(251, 191, 36, 0.38)",
+    glowRgba: "rgba(251, 191, 36, 0.20)",
+    totalCountLabel: "",
+    tagline: "The universal language under every other science.",
+  },
+  chemistry: {
+    id: "chemistry",
+    name: "Chemistry",
+    color: "#34d399",
+    bgTint: "rgba(52, 211, 153, 0.14)",
+    borderTint: "rgba(52, 211, 153, 0.38)",
+    glowRgba: "rgba(52, 211, 153, 0.20)",
+    totalCountLabel: "",
+    tagline: "Bonds, gases, equilibria, and quantum orbitals.",
+  },
+  biology: {
+    id: "biology",
+    name: "Biology",
+    color: "#fb7185",
+    bgTint: "rgba(251, 113, 133, 0.14)",
+    borderTint: "rgba(251, 113, 133, 0.38)",
+    glowRgba: "rgba(251, 113, 133, 0.20)",
+    totalCountLabel: "",
+    tagline: "Growth, genetics, kinetics, and living dynamics.",
+  },
+  astronomy: {
+    id: "astronomy",
+    name: "Astronomy",
+    color: "#c084fc",
+    bgTint: "rgba(192, 132, 252, 0.14)",
+    borderTint: "rgba(192, 132, 252, 0.38)",
+    glowRgba: "rgba(192, 132, 252, 0.22)",
+    totalCountLabel: "",
+    tagline: "Orbits, escape velocities, and cosmic expansion.",
+  },
+  ai: {
+    id: "ai",
+    name: "AI & ML",
+    color: "#fb923c",
+    bgTint: "rgba(251, 146, 60, 0.14)",
+    borderTint: "rgba(251, 146, 60, 0.38)",
+    glowRgba: "rgba(251, 146, 60, 0.22)",
+    totalCountLabel: "",
+    tagline: "Attention, gradients, entropy, and diffusion.",
+  },
+};
+
+export const SUBJECT_LIST: SubjectMeta[] = Object.values(SUBJECTS);
