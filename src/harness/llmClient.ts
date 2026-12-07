@@ -60,7 +60,8 @@ export async function callFrontierGateway(params: {
         payload.tools = params.tools;
         payload.tool_choice = "auto";
       }
-      if (params.jsonMode) {
+      // Never force response_format=json_object on mimo-v2.6-flash:free (takes ~231s vs ~6s without it)
+      if (params.jsonMode && !model.includes("mimo")) {
         payload.response_format = { type: "json_object" };
       }
 
@@ -76,7 +77,10 @@ export async function callFrontierGateway(params: {
 
       clearTimeout(timer);
       params.signal?.removeEventListener("abort", onExternalAbort);
-      if (!res.ok) continue;
+      if (!res.ok) {
+        console.warn(`[llmClient] ${model} HTTP ${res.status}`);
+        continue;
+      }
 
       const data = await res.json();
       const choice = data?.choices?.[0]?.message;
@@ -90,8 +94,9 @@ export async function callFrontierGateway(params: {
           },
         };
       }
-    } catch {
+    } catch (err) {
       if (params.signal?.aborted) return null;
+      console.warn(`[llmClient] ${model} failed:`, (err as Error)?.message || err);
       // Fall back to next model (mimo-v2.6-flash:free)
     }
   }

@@ -29,6 +29,7 @@ interface EcoliContextValue {
   resetSeen: () => void;
   dismissCoachmark: () => void;
   completeLesson: (lessonId: string, unitId: string, title: string, scorePct: number, xpEarned: number) => void;
+  awardBonusXp: (xpEarned: number) => void;
   resetAllProgress: () => void;
 }
 
@@ -54,17 +55,25 @@ export function EcoliProvider({ children }: { children: React.ReactNode }) {
     const load = async () => {
       try {
         let initial: UserState = DEFAULT_STATE;
-        if (activeUserId === "default-guest") {
+        let guestLocal: Partial<UserState> | null = null;
+        try {
           const raw = window.localStorage.getItem(STORAGE_KEY);
-          if (raw) {
-            initial = { ...DEFAULT_STATE, ...(JSON.parse(raw) as Partial<UserState>) };
-          }
+          if (raw) guestLocal = JSON.parse(raw) as Partial<UserState>;
+        } catch {
+          // ignore
+        }
+        if (activeUserId === "default-guest" && guestLocal) {
+          initial = { ...DEFAULT_STATE, ...guestLocal };
         }
         const res = await fetch(`/api/progress?userId=${encodeURIComponent(activeUserId)}`);
         if (res.ok && active) {
           const data = await res.json();
           if (data.state) {
             initial = { ...DEFAULT_STATE, ...data.state };
+          } else if (activeUserId !== "default-guest" && guestLocal && (guestLocal.xp || 0) > 0) {
+            // Migrate guest progress into newly created account instead of wiping it!
+            initial = { ...DEFAULT_STATE, ...guestLocal };
+            dirtyRef.current = true;
           }
         }
         if (active) setState(initial);
@@ -138,7 +147,8 @@ export function EcoliProvider({ children }: { children: React.ReactNode }) {
   const completeLesson = useCallback(
     (lessonId: string, unitId: string, title: string, scorePct: number, xpEarned: number) => {
       mutateState((prev) => {
-        const completedLessonIds = prev.completedLessonIds.includes(lessonId)
+        const alreadyDone = prev.completedLessonIds.includes(lessonId);
+        const completedLessonIds = alreadyDone
           ? prev.completedLessonIds
           : [...prev.completedLessonIds, lessonId];
 
@@ -157,14 +167,21 @@ export function EcoliProvider({ children }: { children: React.ReactNode }) {
             ? [...prev.completedUnitIds, unitId]
             : prev.completedUnitIds;
 
-        const nextStreak = Math.max(1, prev.streak);
+        const todayKey = new Date().toISOString().slice(0, 10);
+        const lastKey = prev.recentLessons[0]?.completedAt?.slice(0, 10);
+        const nextStreak =
+          !lastKey
+            ? Math.max(1, prev.streak)
+            : lastKey === todayKey
+            ? Math.max(1, prev.streak)
+            : prev.streak + 1;
         const nextBest = Math.max(nextStreak, prev.bestStreak);
 
         return {
           ...prev,
           completedLessonIds,
           completedUnitIds,
-          xp: prev.xp + xpEarned,
+          xp: alreadyDone ? prev.xp : prev.xp + xpEarned,
           streak: nextStreak,
           bestStreak: nextBest,
           recentLessons: [
@@ -179,6 +196,19 @@ export function EcoliProvider({ children }: { children: React.ReactNode }) {
           ],
         };
       });
+    },
+    [mutateState]
+  );
+
+  const awardBonusXp = useCallback(
+    (xpEarned: number) => {
+      if (xpEarned <= 0) return;
+      mutateState((prev) => ({
+        ...prev,
+        xp: prev.xp + xpEarned,
+        streak: Math.max(1, prev.streak),
+        bestStreak: Math.max(prev.bestStreak, Math.max(1, prev.streak)),
+      }));
     },
     [mutateState]
   );
@@ -198,6 +228,7 @@ export function EcoliProvider({ children }: { children: React.ReactNode }) {
         resetSeen,
         dismissCoachmark,
         completeLesson,
+        awardBonusXp,
         resetAllProgress,
       }}
     >

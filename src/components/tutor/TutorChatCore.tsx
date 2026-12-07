@@ -28,6 +28,7 @@ import { MermaidBlock } from "@/components/tutor/MermaidBlock";
 import { ThreeLiveArtifact } from "@/components/tutor/ThreeLiveArtifact";
 import { TutorMessage, TutorSessionSummary, TutorWidget } from "@/types/tutor";
 import { useEcoliAppState } from "@/context/EcoliAppStateContext";
+import { useAuth } from "@/context/AuthContext";
 
 const STARTERS = [
   "Why does a ball always fall back down? Explain for a 5-year-old",
@@ -69,6 +70,8 @@ export function TutorChatCore({
 }: TutorChatCoreProps) {
   const router = useRouter();
   const { activeScreen, executeFrontendCommands } = useEcoliAppState();
+  const { user } = useAuth();
+  const authUserId = user?.id || "default-guest";
 
   const [sessionId, setSessionId] = useState<string>("");
   const [sessionHydrated, setSessionHydrated] = useState(false);
@@ -84,10 +87,11 @@ export function TutorChatCore({
     }
   }, [compact]);
 
-  // Cleanup speech synthesis & recognition on unmount
+  // Cleanup speech synthesis, recognition, & active SSE stream on unmount
   const speechRecRef = useRef<{ stop?: () => void } | null>(null);
   useEffect(() => {
     return () => {
+      abortRef.current?.abort();
       speechRecRef.current?.stop?.();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         window.speechSynthesis.cancel();
@@ -158,7 +162,7 @@ export function TutorChatCore({
     setSessionId(sid);
     loadSessionMessages(sid).finally(() => setSessionHydrated(true));
     fetchSessions();
-  }, [loadSessionMessages, fetchSessions]);
+  }, [loadSessionMessages, fetchSessions, authUserId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -392,6 +396,20 @@ export function TutorChatCore({
             if (Array.isArray(payload.frontendCommands) && payload.frontendCommands.length > 0) {
               executeFrontendCommands(payload.frontendCommands);
             }
+          } else if (eventName === "error") {
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === assistantMsgId
+                  ? {
+                      ...m,
+                      text:
+                        payload.message ||
+                        "I hit a brief connection issue. Tap Regenerate to try again.",
+                      error: true,
+                    }
+                  : m
+              )
+            );
           }
         }
       }
@@ -448,6 +466,11 @@ export function TutorChatCore({
       lastConsumedPromptRef.current = externalPrompt;
       onExternalPromptConsumed?.();
       void sendMessage(externalPrompt);
+      setTimeout(() => {
+        if (lastConsumedPromptRef.current === externalPrompt) {
+          lastConsumedPromptRef.current = null;
+        }
+      }, 500);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [externalPrompt, sessionId, sessionHydrated, loading]);
@@ -526,7 +549,7 @@ export function TutorChatCore({
                       setRenameDraft(s.title);
                     }}
                     aria-label="Rename conversation"
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded text-stone-500 hover:text-amber-300 transition shrink-0"
+                    className="opacity-70 md:opacity-0 md:group-hover:opacity-100 p-1 rounded text-stone-500 hover:text-amber-300 transition shrink-0"
                   >
                     <Pencil className="w-3 h-3" />
                   </button>
@@ -534,7 +557,7 @@ export function TutorChatCore({
                     type="button"
                     onClick={() => deleteSession(s.sessionId)}
                     aria-label="Delete conversation"
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded text-stone-500 hover:text-rose-400 transition shrink-0"
+                    className="opacity-70 md:opacity-0 md:group-hover:opacity-100 p-1 rounded text-stone-500 hover:text-rose-400 transition shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>

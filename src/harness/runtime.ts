@@ -23,6 +23,7 @@ export interface HarnessTurnInput {
   imageDataUrl?: string;
   activeScreen?: ActiveScreenState;
   userId?: string;
+  signal?: AbortSignal;
   onStatus?: (label: string) => void;
 }
 
@@ -349,10 +350,18 @@ function sanitizeOutput(
 
 export async function runEcoliHarness(input: HarnessTurnInput): Promise<HarnessTurnOutput> {
   const startedAt = Date.now();
-  const { sessionId, message, imageDataUrl, activeScreen, userId = "default-guest", onStatus } = input;
+  const {
+    sessionId,
+    message,
+    imageDataUrl,
+    activeScreen,
+    userId = "default-guest",
+    signal,
+    onStatus,
+  } = input;
   const trimmed = message.trim() || (imageDataUrl ? "Help me understand this image step by step." : "");
 
-  const memory = await getOrCreateSession(sessionId);
+  const memory = await getOrCreateSession(sessionId, userId);
   const recent = await getRecentMessages(sessionId, 8);
 
   await appendTutorMessage({
@@ -397,8 +406,19 @@ export async function runEcoliHarness(input: HarnessTurnInput): Promise<HarnessT
 
   // Load the ONE full, intact 20-Phase Universal Mastery main system prompt (prefix-cached!)
   const mainMasteryPrompt = await readMainMasteryPrompt();
-  const wants3dNow = /\b(3d|3-d|three\.js|three-live|solenoid|molecule|helix|orbital|ar\b|vr\b)\b/i.test(trimmed);
-  const wantsVisualNow = /\b(build|create|show|make|generate|simulate|draw|plot|visualize)\b/i.test(trimmed);
+  // Only trigger proactive 3D build mode when user explicitly asks to build/create/generate/show a 3D model,
+  // NOT on conceptual follow-up questions about an existing 3D simulation (e.g. "I clicked on Oxygen Atom").
+  const isMeshOrDiscoveryQuestion =
+    /^in the ["'].*["'] 3d simulation, i clicked on/i.test(trimmed) ||
+    /^i tested the ["'].*["'] 3d simulation/i.test(trimmed);
+  const wants3dNow =
+    !isMeshOrDiscoveryQuestion &&
+    /\b(build|create|generate|genrate|make|show|design|render|visualize|simulate)\b[\s\S]{0,40}\b(3d|3-d|three\.js|three-live|solenoid|molecule|helix|lattice|orbital|ar\b|vr\b)\b/i.test(
+      trimmed
+    );
+  const wantsVisualNow =
+    !isMeshOrDiscoveryQuestion &&
+    /\b(build|create|generate|genrate|show|make|simulate|draw|plot|visualize)\b/i.test(trimmed);
   const preloaded3dSkill = wants3dNow ? await readProgressiveSkill("3d-world-craft") : null;
   const toolsCalled: string[] = preloaded3dSkill ? ["load_skill:3d-world-craft"] : [];
   const frontendCommands: FrontendCommand[] = [];
@@ -484,6 +504,7 @@ FINAL RESPONSE SCHEMA (STRICT RAW JSON ONLY — NO MARKDOWN FENCES):
       tools: forceJsonDirect ? undefined : APP_TOOLS,
       jsonMode: forceJsonDirect,
       temperature: 0.55,
+      signal,
     });
 
     if (!res) break;
@@ -619,18 +640,11 @@ FINAL RESPONSE SCHEMA (STRICT RAW JSON ONLY — NO MARKDOWN FENCES):
   }
 
   if (!parsedResult) {
-    const hits = await dbGetEquations(undefined, (memory.activeTopic || trimmed).split(" ")[0]);
-    const eq: EquationCard | null = hits[0] ?? null;
     parsedResult = {
-      text: eq
-        ? `Let's explore **${eq.title}** from first principles: ${eq.plainEnglish}`
-        : `Let's unpack **${memory.activeTopic || trimmed}** together. What is your gut instinct for how it works?`,
-      formulaLatex: eq?.latex,
+      text: "I hit a temporary connection slowdown while generating that response. Tap **Regenerate** and I'll answer your exact question right away.",
       widgets: [],
-      appActions: eq
-        ? [{ label: `Read ${eq.title} Guide`, href: `/equation/${eq.slug}`, kind: "equation" }]
-        : [{ label: "Open Equation Studio", href: "/studio", kind: "studio" }],
-      followUps: ["Generate a live interactive diagram", "Quiz me on this"],
+      appActions: [],
+      followUps: ["Try again", "Explain this simply first"],
     };
   }
 
@@ -673,7 +687,7 @@ FINAL RESPONSE SCHEMA (STRICT RAW JSON ONLY — NO MARKDOWN FENCES):
 
   const { result: finalOut, passed } = sanitizeOutput(parsedResult, frontendCommands, memory);
 
-  await saveSessionMemory(memory);
+  await saveSessionMemory(memory, userId);
   await appendTutorMessage({
     id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     sessionId,

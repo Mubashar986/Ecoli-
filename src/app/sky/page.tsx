@@ -296,7 +296,7 @@ export default function SkyPage() {
                 </div>
               </div>
               <Link
-                href="/voyage"
+                href={`/voyage?world=${encodeURIComponent(selected.world.id)}`}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-500 text-slate-950 font-bold text-xs shrink-0 hover:bg-amber-400 transition"
               >
                 Open unit <ArrowRight className="w-3.5 h-3.5" />
@@ -327,7 +327,7 @@ export default function SkyPage() {
 
         {/* Real DB-Backed Spaced Repetition Review Modal */}
         {drillOpen && srsCards[drillIdx] && (
-          <div className="absolute inset-0 z-40 bg-black/80 backdrop-blur-md flex items-center justify-center p-5">
+          <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-5">
             <div className="w-full max-w-md rounded-3xl bg-[#141521] border border-white/15 p-6 space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-widest text-amber-400">

@@ -1,15 +1,29 @@
 import { NextResponse } from "next/server";
 import { callFrontierGateway } from "@/harness/llmClient";
 import { readProgressiveSkill } from "@/harness/skillLoader";
+import { checkRateLimit } from "@/lib/auth";
 
 function validateScript(script: string): { ok: boolean; reason?: string } {
   const s = String(script || "").trim();
   if (s.length < 30) return { ok: false, reason: "Mutated script is too short." };
-  if (/\b(window|document|fetch|XMLHttpRequest|WebSocket|localStorage)\b/.test(s)) {
-    return { ok: false, reason: "Forbidden browser global in 3D script." };
+  if (
+    /\b(window|document|fetch|XMLHttpRequest|WebSocket|localStorage|globalThis|self|importScripts|eval|Function|constructor)\b/.test(
+      s
+    )
+  ) {
+    return { ok: false, reason: "Forbidden browser/worker global in 3D script." };
   }
   if (/\.clone\s*\(\s*\)/.test(s)) {
-    return { ok: false, reason: "Do not call .clone() on Three-Live materials/geometries; construct new instances directly." };
+    return {
+      ok: false,
+      reason: "Do not call .clone() on Three-Live materials/geometries; construct new instances directly.",
+    };
+  }
+  if (/\b(ExtrudeGeometry|THREE\.Plane)\b|\.lengthSq\s*\(\s*\)/.test(s)) {
+    return {
+      ok: false,
+      reason: "Unsupported Three-Live API detected (ExtrudeGeometry, THREE.Plane, or .lengthSq()).",
+    };
   }
   if (!/scene\.add\s*\(/.test(s)) {
     return { ok: false, reason: "Script must call scene.add(...)." };
@@ -87,6 +101,13 @@ function parseJsonSafe(raw: string): Record<string, unknown> | null {
 }
 
 export async function POST(req: Request) {
+  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  if (!checkRateLimit(`mutate:${ip}`, 15, 60_000)) {
+    return NextResponse.json(
+      { error: "Too many 3D edit requests. Please wait a moment." },
+      { status: 429 }
+    );
+  }
   const body = await req.json().catch(() => null);
   const currentScript = typeof body?.currentScript === "string" ? body.currentScript : "";
   const instruction = typeof body?.instruction === "string" ? body.instruction.trim() : "";

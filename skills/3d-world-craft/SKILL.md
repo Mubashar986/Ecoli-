@@ -9,7 +9,7 @@ Your bar is **world-class interactive explorable explanations**: rich multi-part
 ## 1. Sandbox Environment & Strict Safety Rules
 - Injected globals: `THREE`, `scene`, `PARAMS` (key-value object populated from `sliders[]` & `playPills[]`), `ANIMATE` (boolean controlling live 60fps playback).
 - **60fps Living Physics Animation (Recommended for dynamic systems):**
-  - Assign `animate = (t) => { if (!ANIMATE) return; ... };` where `t` is elapsed seconds!
+  - Assign `scene.userData.animate = (t) => { if (!ANIMATE) return; ... };` (also set `globalThis.animate = scene.userData.animate;` if needed — never use `const animate` or `function animate`) where `t` is elapsed seconds!
   - Use it to orbit planets (`planet.position.set(Math.cos(t * speed) * r, ...)`), pulse flowing current beads along a coil, vibrate chemical bonds, or oscillate waves cleanly at 60fps.
 - **FORBIDDEN:** Never reference `window`, `document`, `fetch`, `XMLHttpRequest`, `WebSocket`, `localStorage`, external URLs, `ExtrudeGeometry`, `THREE.Plane`, `.lengthSq()`, or `.clone()` on materials/geometries (construct fresh `new THREE.MeshStandardMaterial(...)` instances directly).
 - **ALWAYS:** Mount everything inside `const root = new THREE.Group();` and finish with `scene.add(root);`.

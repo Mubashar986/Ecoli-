@@ -18,6 +18,7 @@ import {
   ThreeLiveScalePortal,
 } from "@/components/tutor/ThreeLiveArtifact";
 import { useEcoliAppState } from "@/context/EcoliAppStateContext";
+import { useAuth } from "@/context/AuthContext";
 import { Saved3DWorld } from "@/types/tutor";
 
 interface ThreePreset {
@@ -359,6 +360,8 @@ const VALID_LABS = new Set<string>(ENGINE_LABS.map((l) => l.id));
 function StudioInner() {
   const searchParams = useSearchParams();
   const { studioCommand, updateScreen, askEcoliAbout, activeCustom3DWorld } = useEcoliAppState();
+  const { user } = useAuth();
+  const authUserId = user?.id || "default-guest";
 
   const urlExpr = searchParams.get("expr") || undefined;
   const urlLab = searchParams.get("lab") || undefined;
@@ -382,7 +385,7 @@ function StudioInner() {
 
   useEffect(() => {
     loadSavedWorlds();
-  }, [loadSavedWorlds]);
+  }, [loadSavedWorlds, authUserId]);
 
   useEffect(() => {
     if (activeCustom3DWorld) {
@@ -664,6 +667,7 @@ function StudioInner() {
 
                 return (
                   <ThreeLiveArtifact
+                    key={activeScene.id}
                     presetId={activeScene.id}
                     title={primaryTitle}
                     caption={activeScene.caption}

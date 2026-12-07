@@ -29,6 +29,7 @@ import {
   MoreHorizontal,
 } from "lucide-react";
 import { useEcoliAppState } from "@/context/EcoliAppStateContext";
+import { useEcoli } from "@/context/EcoliContext";
 
 export interface ThreeLiveSlider {
   name: string;
@@ -173,6 +174,7 @@ export function ThreeLiveArtifact({
   onMeshClick,
 }: ThreeLiveArtifactProps) {
   const { updateScreen, open3DWorldInStudio } = useEcoliAppState();
+  const { awardBonusXp } = useEcoli();
   const hostRef = useRef<HTMLDivElement | null>(null);
   const elRef = useRef<HTMLElement | null>(null);
   const [ready, setReady] = useState(false);
@@ -194,10 +196,17 @@ export function ThreeLiveArtifact({
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
 
-  // Live AI 3D Mutation + Undo/Redo History Stack
-  const [scriptHistory, setScriptHistory] = useState<Array<{ script: string; note: string }>>([
-    { script, note: "Initial scene" },
-  ]);
+  // Live AI 3D Mutation + Undo/Redo History Stack (preserves mutated title/sliders/pills/hotspots!)
+  const [scriptHistory, setScriptHistory] = useState<
+    Array<{
+      script: string;
+      title?: string;
+      sliders?: ThreeLiveSlider[];
+      playPills?: ThreeLivePlayPill[];
+      hotspots?: ThreeLiveHotspot[];
+      note: string;
+    }>
+  >([{ script, title, sliders, playPills, hotspots, note: "Initial scene" }]);
   const [historyIdx, setHistoryIdx] = useState(0);
   const [mutateOpen, setMutateOpen] = useState(false);
   const [mutateInput, setMutateInput] = useState("");
@@ -209,16 +218,22 @@ export function ThreeLiveArtifact({
   const [fixSolved, setFixSolved] = useState(false);
   const fixArmedRef = useRef(false);
 
+  const activeEntry = scriptHistory[historyIdx];
+  const activeScript = activeEntry?.script ?? script;
+  const activeTitle = activeEntry?.title ?? title;
+  const activeSliders = activeEntry?.sliders ?? sliders;
+  const activePlayPills = activeEntry?.playPills ?? playPills;
+  const activeHotspots = activeEntry?.hotspots ?? hotspots;
+
   const initialSliderValues = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const s of sliders || []) map[s.name] = s.value;
+    for (const s of activeSliders || []) map[s.name] = s.value;
     return map;
-  }, [sliders]);
+  }, [activeSliders]);
 
   const [paramValues, setParamValues] = useState<Record<string, number>>(initialSliderValues);
-  // Debounced copy of params/slice so dragging sliders smoothly doesn't thrash WebGL2 contexts
+  // Debounced copy of params so dragging sliders smoothly doesn't thrash WebGL2 contexts
   const [debouncedParams, setDebouncedParams] = useState<Record<string, number>>(initialSliderValues);
-  const [debouncedSlicePct, setDebouncedSlicePct] = useState<number>(50);
 
   useEffect(() => {
     setParamValues(initialSliderValues);
@@ -230,14 +245,9 @@ export function ThreeLiveArtifact({
     return () => clearTimeout(t);
   }, [paramValues]);
 
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSlicePct(slicePct), 90);
-    return () => clearTimeout(t);
-  }, [slicePct]);
-
   // Reset sticky states whenever the underlying scene script changes (e.g. switching presets)
   useEffect(() => {
-    setScriptHistory([{ script, note: "Initial scene" }]);
+    setScriptHistory([{ script, title, sliders, playPills, hotspots, note: "Initial scene" }]);
     setHistoryIdx(0);
     setMutateFeedback(null);
     setExploded(false);
@@ -251,6 +261,7 @@ export function ThreeLiveArtifact({
     setSavedOk(false);
     setActivePillIdx(null);
     setActiveScaleIdx(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [script]);
 
   // Cancel any active speech narration on unmount
@@ -261,8 +272,6 @@ export function ThreeLiveArtifact({
       }
     };
   }, []);
-
-  const activeScript = scriptHistory[historyIdx]?.script ?? script;
 
   useEffect(() => {
     let active = true;
@@ -317,17 +326,14 @@ export function ThreeLiveArtifact({
     updateScreen,
   ]);
 
-  // Compiled procedural script with full Three-Live prototype polyfills + safe Explode (no lengthSq crash!)
+  // Compiled procedural script with full Three-Live prototype polyfills + safe Explode (Slice & Live/Paused update in-place without tearing down WebGL!)
   const compiledScript = useMemo(() => {
     const paramsJson = JSON.stringify(debouncedParams);
     const explodeFactor = exploded ? 1.55 : 1.0;
     const xrayFlag = xray ? "true" : "false";
-    const sliceFlag = sliceOpen ? "true" : "false";
-    const animateFlag = animating ? "true" : "false";
-    const cutY = ((debouncedSlicePct - 50) / 50) * 1.4;
     return `
 const PARAMS = ${paramsJson};
-const ANIMATE = ${animateFlag};
+const ANIMATE = true;
 (function() {
   const matClasses = ['MeshStandardMaterial','MeshBasicMaterial','MeshPhongMaterial','MeshPhysicalMaterial','MeshLambertMaterial','LineBasicMaterial','PointsMaterial'];
   for (const name of matClasses) {
@@ -359,7 +365,7 @@ const ANIMATE = ${animateFlag};
   }
 })();
 ${activeScript}
-if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
+if (${exploded ? "true" : "false"} || ${xrayFlag}) {
   scene.traverse((obj) => {
     if (obj && obj.isMesh) {
       if (${exploded ? "true" : "false"} && obj.position) {
@@ -369,9 +375,6 @@ if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
         if (px * px + py * py + pz * pz > 0.0001) {
           obj.position.set(px * ${explodeFactor}, py * ${explodeFactor}, pz * ${explodeFactor});
         }
-      }
-      if (${sliceFlag} && obj.position && (obj.position.y || 0) > ${cutY.toFixed(3)}) {
-        obj.visible = false;
       }
       if (${xrayFlag} && obj.material) {
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -385,9 +388,9 @@ if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
   });
 }
 `;
-  }, [activeScript, debouncedParams, exploded, xray, sliceOpen, debouncedSlicePct, animating]);
+  }, [activeScript, debouncedParams, exploded, xray]);
 
-  // Compute live Fix-It Challenge stability percentage safely (no false stabilization on toggle!)
+  // Compute live Fix-It Challenge stability percentage safely + credit real XP!
   const fixStabilityPct = useMemo(() => {
     if (!fixGoal || !fixMode) return 0;
     const cur = paramValues[fixGoal.param];
@@ -408,8 +411,9 @@ if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
     }
     if (fixArmedRef.current && !fixSolved && fixStabilityPct === 100) {
       setFixSolved(true);
+      awardBonusXp(fixGoal.xpReward ?? 25);
     }
-  }, [fixMode, fixGoal, paramValues, fixSolved, fixStabilityPct]);
+  }, [fixMode, fixGoal, paramValues, fixSolved, fixStabilityPct, awardBonusXp]);
 
   useEffect(() => {
     if (!ready || !hostRef.current) return;
@@ -425,8 +429,8 @@ if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
       el.setAttribute("autoplay", "");
     }
     if (sliceOpen) {
-      const cutY = ((debouncedSlicePct - 50) / 50) * 1.4;
-      el.setAttribute("section-plane", `0,-1,0,${cutY.toFixed(3)}`);
+      const cutY = ((slicePct - 50) / 50) * 1.4;
+      el.setAttribute("section-plane", `-y:${cutY.toFixed(3)}`);
     }
     el.setAttribute("ar", "");
     el.setAttribute("style", `width:100%;height:${height}px;display:block;background:#09090d;`);
@@ -452,7 +456,32 @@ if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
       elRef.current = null;
       host.innerHTML = "";
     };
-  }, [ready, compiledScript, height, reloadKey, animating, sliceOpen, debouncedSlicePct]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, compiledScript, height, reloadKey]);
+
+  // Update GPU section-plane and auto-rotate IN PLACE without tearing down WebGL or resetting camera!
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    if (sliceOpen) {
+      const cutY = ((slicePct - 50) / 50) * 1.4;
+      el.setAttribute("section-plane", `-y:${cutY.toFixed(3)}`);
+    } else {
+      el.removeAttribute("section-plane");
+    }
+  }, [sliceOpen, slicePct]);
+
+  useEffect(() => {
+    const el = elRef.current;
+    if (!el) return;
+    if (animating) {
+      el.setAttribute("auto-rotate", "");
+      el.setAttribute("autoplay", "");
+    } else {
+      el.removeAttribute("auto-rotate");
+      el.removeAttribute("autoplay");
+    }
+  }, [animating]);
 
   const askAboutMesh = (meshName: string) => {
     const clean = meshName.replace(/_/g, " ");
@@ -560,9 +589,17 @@ if (${exploded ? "true" : "false"} || ${xrayFlag} || ${sliceFlag}) {
       const data = await res.json();
       if (res.ok && data?.script) {
         const nextList = scriptHistory.slice(0, historyIdx + 1);
-        nextList.push({ script: data.script, note: data.summary || instruction });
+        nextList.push({
+          script: data.script,
+          title: typeof data.title === "string" ? data.title : activeTitle,
+          sliders: Array.isArray(data.sliders) ? data.sliders : activeSliders,
+          playPills: Array.isArray(data.playPills) ? data.playPills : activePlayPills,
+          hotspots: Array.isArray(data.hotspots) ? data.hotspots : activeHotspots,
+          note: data.summary || instruction,
+        });
         setScriptHistory(nextList);
         setHistoryIdx(nextList.length - 1);
+        setSavedOk(false);
         setMutateFeedback(data.summary || `Updated: ${instruction}`);
         setMutateInput("");
       } else {

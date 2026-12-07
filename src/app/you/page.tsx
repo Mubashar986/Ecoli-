@@ -13,8 +13,23 @@ export default function YouPage() {
   const { state, resetAllProgress } = useEcoli();
   const { user, openAuthModal, logout } = useAuth();
   const [confirmReset, setConfirmReset] = useState(false);
+  const [authBanner, setAuthBanner] = useState<string | null>(null);
   const [worlds, setWorlds] = useState<VoyageWorld[]>([]);
   const [equations, setEquations] = useState<EquationCard[]>([]);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const authParam = params.get("auth");
+    if (authParam === "google_not_configured") {
+      setAuthBanner(
+        "Google Sign-In needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local. Email Sign-In works immediately."
+      );
+    } else if (authParam === "google_unverified") {
+      setAuthBanner("Your Google account email must be verified to sign in.");
+    } else if (authParam === "google_error") {
+      setAuthBanner("Google Sign-In could not be completed. Please try again or use Email Sign-In.");
+    }
+  }, []);
 
   useEffect(() => {
     fetch("/api/ecoli")
@@ -48,6 +63,18 @@ export default function YouPage() {
       />
 
       <main className="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 py-7 space-y-6 pb-24 md:pb-12">
+          {authBanner && (
+            <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 text-xs text-amber-200 flex items-center justify-between gap-3">
+              <span>{authBanner}</span>
+              <button
+                type="button"
+                onClick={() => setAuthBanner(null)}
+                className="text-amber-300 hover:text-white font-bold shrink-0"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
           {/* Profile Header */}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-4">
