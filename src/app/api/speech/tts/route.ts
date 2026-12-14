@@ -123,6 +123,95 @@ export async function POST(req: Request) {
       }
     }
 
+    // Tier 1.5: Gemini Neural TTS (gemini-3.8-flash-tts -> gemini-3.8-flash-lite-tts)
+    const geminiKey = process.env.GEMINI_API_KEY?.trim();
+    if (geminiKey) {
+      const ttsModels = Array.from(
+        new Set(
+          [
+            process.env.GEMINI_TTS_MODEL?.trim(),
+            "gemini-3.8-flash-tts",
+            "gemini-3.8-flash-lite-tts",
+          ].filter((m): m is string => Boolean(m))
+        )
+      );
+      const voiceName =
+        emotion === "examiner_calm"
+          ? "Charon"
+          : emotion === "celebratory"
+          ? "Puck"
+          : "Kore";
+      const styleHint =
+        emotion === "reassuring_slow"
+          ? "Speak slowly, warmly, and patiently"
+          : emotion === "celebratory"
+          ? "Speak cheerfully and energetically"
+          : emotion === "examiner_calm"
+          ? "Speak clearly at a calm, steady pace"
+          : "Speak warmly and conversationally";
+
+      for (const ttsModel of ttsModels) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 10000);
+          const onAbort = () => controller.abort();
+          req.signal?.addEventListener("abort", onAbort, { once: true });
+
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `${styleHint} in ${langMeta.name}. Read aloud exactly: ${spoken}`,
+                      },
+                    ],
+                  },
+                ],
+                generationConfig: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName },
+                    },
+                  },
+                },
+              }),
+              signal: controller.signal,
+            }
+          );
+          clearTimeout(timer);
+          req.signal?.removeEventListener("abort", onAbort);
+
+          if (gRes.ok) {
+            const gData = await gRes.json();
+            const part = gData?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+            if (part?.data && typeof part.data === "string") {
+              const audioBuf = Buffer.from(part.data, "base64");
+              const mime = String(part.mimeType || "audio/wav");
+              if (audioBuf.length > 100 && mime.startsWith("audio/wav")) {
+                return new Response(audioBuf, {
+                  headers: {
+                    "Content-Type": "audio/wav",
+                    "X-Ecoli-TTS-Engine": "gemini-tts",
+                    "X-Ecoli-TTS-Model": ttsModel,
+                    "X-Ecoli-TTS-Voice": voiceName,
+                    "Cache-Control": "no-store",
+                  },
+                });
+              }
+            }
+          }
+        } catch {
+          // fall through to next Gemini TTS model or Edge Neural TTS
+        }
+      }
+    }
+
     // Tier 2: Built-in Zero-GPU Microsoft Edge Neural TTS (instant ~250ms across Urdu, Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, English, etc.)
     const tts = new MsEdgeTTS({ connectionTimeoutMs: 7000, synthesisTimeoutMs: 12000 });
     try {

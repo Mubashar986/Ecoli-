@@ -607,6 +607,7 @@ FINAL RESPONSE SCHEMA (STRICT RAW JSON ONLY — NO MARKDOWN FENCES):
       messages,
       tools: forceJsonDirect ? undefined : APP_TOOLS,
       jsonMode: forceJsonDirect,
+      hasImage: Boolean(validImageUrl),
       temperature: 0.55,
       maxTokens: wants3dNow ? 14336 : undefined,
       timeoutMs: wants3dNow ? 65000 : undefined,

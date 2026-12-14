@@ -10,6 +10,8 @@ export async function GET() {
 
   const indicUrl = process.env.INDIC_VOICE_URL?.trim() || process.env.INDIC_ASR_URL?.trim();
   const whisperUrl = process.env.WHISPER_ASR_URL?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  const defaultTtsEngine = geminiKey ? "gemini-tts" : "edge-neural-tts";
 
   if (indicUrl) {
     try {
@@ -38,7 +40,17 @@ export async function GET() {
     return NextResponse.json({
       engine: "whisper-api",
       model: process.env.WHISPER_ASR_MODEL || "whisper-large-v3",
-      ttsEngine: "edge-neural-tts",
+      ttsEngine: defaultTtsEngine,
+      languages: SPEECH_LANGUAGES.length,
+      ready: true,
+    });
+  }
+
+  if (geminiKey) {
+    return NextResponse.json({
+      engine: "gemini-asr",
+      model: process.env.GEMINI_ASR_MODEL || "gemini-3.8-flash",
+      ttsEngine: "gemini-tts",
       languages: SPEECH_LANGUAGES.length,
       ready: true,
     });
@@ -47,7 +59,7 @@ export async function GET() {
   return NextResponse.json({
     engine: "browser-live",
     model: "Web Speech + Acoustic VAD",
-    ttsEngine: "edge-neural-tts",
+    ttsEngine: defaultTtsEngine,
     languages: SPEECH_LANGUAGES.length,
     ready: true,
   });

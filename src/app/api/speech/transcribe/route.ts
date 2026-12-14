@@ -20,8 +20,9 @@ export async function POST(req: Request) {
 
   const indicUrl = process.env.INDIC_VOICE_URL?.trim() || process.env.INDIC_ASR_URL?.trim();
   const whisperUrl = process.env.WHISPER_ASR_URL?.trim();
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
 
-  if (!indicUrl && !whisperUrl) {
+  if (!indicUrl && !whisperUrl && !geminiKey) {
     return NextResponse.json({
       fallback: "browser",
       engine: "browser-live",
@@ -72,35 +73,98 @@ export async function POST(req: Request) {
       });
     }
 
-    // OpenAI-compatible Whisper endpoint fallback
-    const upstream = new FormData();
-    upstream.append("file", audio, "utterance.webm");
-    upstream.append("model", process.env.WHISPER_ASR_MODEL || "whisper-1");
-    if (lang) upstream.append("language", lang);
+    if (whisperUrl) {
+      // OpenAI-compatible Whisper endpoint fallback
+      const upstream = new FormData();
+      upstream.append("file", audio, "utterance.webm");
+      upstream.append("model", process.env.WHISPER_ASR_MODEL || "whisper-1");
+      if (lang) upstream.append("language", lang);
 
-    const headers: Record<string, string> = {};
-    if (process.env.WHISPER_ASR_API_KEY) {
-      headers.Authorization = `Bearer ${process.env.WHISPER_ASR_API_KEY}`;
+      const headers: Record<string, string> = {};
+      if (process.env.WHISPER_ASR_API_KEY) {
+        headers.Authorization = `Bearer ${process.env.WHISPER_ASR_API_KEY}`;
+      }
+
+      const res = await fetch(whisperUrl, {
+        method: "POST",
+        headers,
+        body: upstream,
+        signal: req.signal,
+      });
+      if (!res.ok) {
+        return NextResponse.json(
+          { error: "Speech service unavailable.", fallback: "browser" },
+          { status: 502 }
+        );
+      }
+      const data = await res.json();
+      return NextResponse.json({
+        text: String(data.text || "").trim(),
+        language: lang,
+        engine: "whisper-api",
+        latencyMs: Date.now() - startedAt,
+      });
     }
 
-    const res = await fetch(whisperUrl!, {
-      method: "POST",
-      headers,
-      body: upstream,
-      signal: req.signal,
-    });
-    if (!res.ok) {
-      return NextResponse.json(
-        { error: "Speech service unavailable.", fallback: "browser" },
-        { status: 502 }
+    // Gemini Multimodal Audio Transcription fallback
+    if (geminiKey) {
+      const arrayBuf = await audio.arrayBuffer();
+      const base64Audio = Buffer.from(arrayBuf).toString("base64");
+      const mimeType = audio.type && audio.type.startsWith("audio/") ? audio.type : "audio/webm";
+      const asrModels = Array.from(
+        new Set(
+          [process.env.GEMINI_ASR_MODEL?.trim(), "gemini-3.8-flash", "gemini-3.5-flash-lite"].filter(
+            (m): m is string => Boolean(m)
+          )
+        )
       );
+
+      for (const asrModel of asrModels) {
+        try {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${asrModel}:generateContent?key=${encodeURIComponent(geminiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `Transcribe this spoken student audio accurately (language hint: ${lang}). Return ONLY the transcript text with no commentary.`,
+                      },
+                      { inlineData: { mimeType, data: base64Audio } },
+                    ],
+                  },
+                ],
+                generationConfig: { temperature: 0.1, maxOutputTokens: 512 },
+              }),
+              signal: req.signal,
+            }
+          );
+          if (gRes.ok) {
+            const gData = await gRes.json();
+            const transcript = String(gData?.candidates?.[0]?.content?.parts?.[0]?.text || "").trim();
+            if (transcript) {
+              return NextResponse.json({
+                text: transcript,
+                language: lang,
+                engine: "gemini-asr",
+                model: asrModel,
+                latencyMs: Date.now() - startedAt,
+              });
+            }
+          }
+        } catch {
+          // try next model
+        }
+      }
     }
-    const data = await res.json();
+
     return NextResponse.json({
-      text: String(data.text || "").trim(),
-      language: lang,
-      engine: "whisper-api",
-      latencyMs: Date.now() - startedAt,
+      fallback: "browser",
+      engine: "browser-live",
+      text: "",
     });
   } catch (err) {
     console.error("ASR transcribe error:", err);

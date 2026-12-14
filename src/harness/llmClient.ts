@@ -25,6 +25,8 @@ export interface OpenAIToolDef {
 
 const PRIMARY_MODELS = ["deepseek/deepseek-v4.1-flash"];
 const DEFAULT_FALLBACK_MODELS = ["deepseek-v4.1-flash:free", "mimo-v2.6-flash:free"];
+const DEFAULT_GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const DEFAULT_GEMINI_VISION_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen"];
 
 interface GatewayTarget {
   name: string;
@@ -34,19 +36,28 @@ interface GatewayTarget {
   maxTokens: number;
 }
 
-function buildGatewayChain(): GatewayTarget[] {
+function buildGatewayChain(hasImage?: boolean): GatewayTarget[] {
   const targets: GatewayTarget[] = [];
   const geminiKey = process.env.GEMINI_API_KEY?.trim();
 
   if (geminiKey) {
-    const geminiModels = [process.env.GEMINI_MODEL || "gemini-2.5-flash", "gemini-2.0-flash"];
+    const preferred = hasImage
+      ? [
+          process.env.GEMINI_VISION_MODEL?.trim(),
+          ...DEFAULT_GEMINI_VISION_MODELS,
+        ]
+      : [
+          process.env.GEMINI_MODEL?.trim(),
+          ...DEFAULT_GEMINI_MODELS,
+        ];
+    const geminiModels = Array.from(new Set(preferred.filter((m): m is string => Boolean(m))));
     for (const model of geminiModels) {
       targets.push({
         name: "gemini",
         baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
         apiKey: geminiKey,
         model,
-        maxTokens: 4096,
+        maxTokens: 8192,
       });
     }
   }
@@ -97,6 +108,7 @@ export async function callFrontierGateway(params: {
   messages: ChatCompletionMessage[];
   tools?: OpenAIToolDef[];
   jsonMode?: boolean;
+  hasImage?: boolean;
   temperature?: number;
   maxTokens?: number;
   timeoutMs?: number;
@@ -106,7 +118,7 @@ export async function callFrontierGateway(params: {
   model: string;
   message: { role: "assistant"; content: string | null; tool_calls?: ChatCompletionMessage["tool_calls"] };
 } | null> {
-  const targets = buildGatewayChain();
+  const targets = buildGatewayChain(params.hasImage);
   if (targets.length === 0) return null;
 
   for (let idx = 0; idx < targets.length; idx++) {
