@@ -161,6 +161,8 @@ Apply this change cleanly and return the strict JSON object.`;
     ],
     jsonMode: true,
     temperature: 0.45,
+    maxTokens: 12288,
+    timeoutMs: 60000,
   });
 
   if (!res?.message?.content) {

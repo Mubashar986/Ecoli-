@@ -608,6 +608,8 @@ FINAL RESPONSE SCHEMA (STRICT RAW JSON ONLY — NO MARKDOWN FENCES):
       tools: forceJsonDirect ? undefined : APP_TOOLS,
       jsonMode: forceJsonDirect,
       temperature: 0.55,
+      maxTokens: wants3dNow ? 14336 : undefined,
+      timeoutMs: wants3dNow ? 65000 : undefined,
       signal,
       onStatus,
     });
@@ -712,18 +714,27 @@ FINAL RESPONSE SCHEMA (STRICT RAW JSON ONLY — NO MARKDOWN FENCES):
         const widgetsArr = Array.isArray(obj.widgets) ? (obj.widgets as TutorWidget[]) : [];
         const invalid3d = widgetsArr.find((w) => {
           if (w && typeof w === "object" && w.type === "three_live_scene") {
-            return !validateThreeLiveScript(w.script).ok;
+            if (!validateThreeLiveScript(w.script).ok) return true;
+            if (Array.isArray(w.hotspots) && w.hotspots.length > 0) {
+              const hasNamedMesh = w.hotspots.some(
+                (h) => h && typeof h.meshName === "string" && w.script.includes(h.meshName)
+              );
+              if (!hasNamedMesh) return true;
+            }
           }
           return false;
         });
         if (invalid3d && invalid3d.type === "three_live_scene") {
           if (round < 2) {
             const check = validateThreeLiveScript(invalid3d.script);
+            const repairReason = check.ok
+              ? "Assign each hotspot meshName (e.g. mesh.name = '...') inside the 3D script so callouts match real meshes."
+              : check.reason;
             onStatus?.("Polishing 3D scene...");
             messages.push({ role: "assistant", content: msg.content });
             messages.push({
               role: "user",
-              content: `Repair the three_live_scene script (${check.reason}) and return the complete valid JSON response again.`,
+              content: `Repair the three_live_scene script (${repairReason}) and return the complete valid JSON response again.`,
             });
             continue;
           }

@@ -98,6 +98,8 @@ export async function callFrontierGateway(params: {
   tools?: OpenAIToolDef[];
   jsonMode?: boolean;
   temperature?: number;
+  maxTokens?: number;
+  timeoutMs?: number;
   signal?: AbortSignal;
   onStatus?: (label: string) => void;
 }): Promise<{
@@ -117,13 +119,13 @@ export async function callFrontierGateway(params: {
       const controller = new AbortController();
       const onExternalAbort = () => controller.abort();
       params.signal?.addEventListener("abort", onExternalAbort, { once: true });
-      const timer = setTimeout(() => controller.abort(), 45000);
+      const timer = setTimeout(() => controller.abort(), params.timeoutMs ?? 45000);
 
       const payload: Record<string, unknown> = {
         model: target.model,
         messages: params.messages,
         temperature: params.temperature ?? 0.6,
-        max_tokens: target.maxTokens,
+        max_tokens: params.maxTokens ? Math.max(target.maxTokens, params.maxTokens) : target.maxTokens,
       };
       if (params.tools && params.tools.length > 0) {
         payload.tools = params.tools;

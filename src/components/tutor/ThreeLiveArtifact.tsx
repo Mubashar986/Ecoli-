@@ -441,12 +441,12 @@ const Ecoli3D = {
       for (let i = 0; i < 420; i++) {
         const u = Math.random(), v = Math.random();
         const th = 2 * Math.PI * u, ph = Math.acos(2 * v - 1);
-        const r = 14 + Math.random() * 12;
+        const r = 5.2 + Math.random() * 3.8;
         pts.push(r * Math.sin(ph) * Math.cos(th), r * Math.cos(ph), r * Math.sin(ph) * Math.sin(th));
       }
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-      const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.09, transparent: true, opacity: 0.78 }));
+      const stars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xe2e8f0, size: 0.055, transparent: true, opacity: 0.78 }));
       stars.name = '__ecoli_stage_stars';
       sc.add(stars);
     } else if (style === 'grid') {
@@ -639,6 +639,8 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
     const el = document.createElement("three-live");
     el.setAttribute("capabilities", "scripts camera external_handoff");
     el.setAttribute("camera-controls", "");
+    el.setAttribute("camera-orbit", "24deg 68deg 4.6m");
+    el.setAttribute("camera-target", "0m 0m 0m");
     if (animating) {
       el.setAttribute("auto-rotate", "");
       el.setAttribute("autoplay", "");
@@ -1409,36 +1411,30 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
           </div>
         )}
 
-        {/* Floating Glassmorphic 3D Callout Pins (Director Camera Fly-To on Click) */}
+        {/* Compact Callout Pin Dock (Director Camera Fly-To on Click) */}
         {showPins && hotspots && hotspots.length > 0 && !activeHotspot && (
-          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+          <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-col gap-1.5 max-w-[200px]">
             {hotspots.slice(0, 4).map((hs, i) => {
-              const positions = [
-                { top: "18%", left: "10%" },
-                { top: "20%", right: "10%" },
-                { bottom: "22%", left: "12%" },
-                { bottom: "20%", right: "12%" },
-              ];
-              const pos = positions[i] || positions[0];
               const isSelected = selectedMesh === hs.meshName;
               return (
                 <button
                   key={hs.meshName}
                   type="button"
                   onClick={() => flyToHotspot(i)}
-                  style={pos}
-                  className={`pointer-events-auto absolute inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md border shadow-lg transition hover:scale-105 cursor-pointer ${
+                  className={`pointer-events-auto inline-flex items-center gap-2 px-2.5 py-1 rounded-full text-[11px] font-medium backdrop-blur-md border shadow-lg transition hover:scale-[1.03] cursor-pointer text-left ${
                     isSelected
                       ? "bg-amber-400/90 text-stone-950 border-amber-200 font-semibold"
-                      : "bg-[#111118]/80 text-stone-100 border-white/20 hover:border-amber-400/60"
+                      : "bg-[#111118]/85 text-stone-100 border-white/20 hover:border-amber-400/60"
                   }`}
                 >
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      isSelected ? "bg-stone-950" : "bg-amber-400 animate-pulse"
+                    className={`w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                      isSelected ? "bg-stone-950 text-amber-300" : "bg-amber-400/20 text-amber-300 border border-amber-400/40"
                     }`}
-                  />
-                  <span className="max-w-[120px] truncate">{hs.label}</span>
+                  >
+                    {i + 1}
+                  </span>
+                  <span className="truncate">{hs.label}</span>
                 </button>
               );
             })}
@@ -1490,11 +1486,11 @@ if (${exploded ? "true" : "false"} || ${xrayFlag}) {
         ) : null}
       </div>
 
-      {/* Live AI 3D Mutation Bar (Responsive on 360px Mobile!) */}
+      {/* Live AI 3D Mutation Bar (Responsive on 360px Mobile, clear of floating Tutor button) */}
       {mutateOpen && (
         <form
           onSubmit={handleMutateScene}
-          className="px-3.5 py-2.5 border-t border-amber-400/25 bg-[#12121a] space-y-2"
+          className="px-3.5 py-2.5 sm:pr-40 border-t border-amber-400/25 bg-[#12121a] space-y-2"
         >
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
             <input
